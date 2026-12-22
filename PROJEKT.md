@@ -94,7 +94,7 @@ Kryteria: miejsca (jedno lub więcej), cena od–do, metraż od–do, działka o
 
 Portal dostaje filtry, które obsługuje. Potem **wszystkie** kryteria sprawdzamy jeszcze raz u siebie. Oferta bez danego pola zostaje na liście z etykietą „brak danych”, na przykład „działka: brak danych”.
 
-**Miejsca:** każdy portal inaczej zapisuje tę samą lokalizację. Miejsce dodaje się raz: podajesz nazwę i wklejasz link do wyników z każdego portalu, a aplikacja wyciąga identyfikatory i pokazuje, co rozpoznała. Podpowiadanie miejscowości można dodać później.
+**Miejsca:** każdy portal inaczej zapisuje tę samą lokalizację. Miejsce dodaje się raz, wpisując nazwę (punkt 12). Wklejenie linków z portali zostaje jako opcja zapasowa.
 
 ## 6. Dane
 
@@ -163,3 +163,12 @@ W wersji 1 serwer słucha tylko na `127.0.0.1`. Nie wolno otwierać go na sieć 
 - Test na żywo (domy w Krakowie do 1,2 mln zł): 121 pasujących ofert, 21 połączonych par OLX i Otodom.
 - Zostało 12 grup ofert z różnych portali o tej samej cenie i metrażu. To prawdopodobne duplikaty,
   głównie z Adresowo, których wersja 1 świadomie nie łączy.
+
+## 12. Wyszukiwanie miejsca po nazwie
+
+- **Źródła list:** mapy stron Otodom i OLX oraz 16 stron województw Adresowo. Autouzupełniania portali nie
+  używamy, bo leży w ścieżkach zamkniętych w `robots.txt`.
+- **Łączenie:** Otodom daje pełną hierarchię i jest szkieletem. OLX i Adresowo dołączamy tylko przy jednoznacznym
+  dopasowaniu województwa i powiatu; inaczej są osobną pozycją.
+- **Pokrycie:** małych wsi może brakować w części portali. Adresowo pokazuje tylko miejsca z ogłoszeniami.
+- Nowy portal bez publicznej listy miejsc działa dalej przez wklejony link.
