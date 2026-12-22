@@ -1,6 +1,6 @@
 import * as cheerio from "cheerio";
 import { UnknownPlaceError } from "@agg/core";
-import type { RawOffer, SearchPage, Source } from "@agg/core";
+import type { Http, PlaceEntry, RawOffer, SearchPage, Source } from "@agg/core";
 import { num, parseUrl, unreadable } from "./util.ts";
 
 const ORIGIN = "https://adresowo.pl";
@@ -73,6 +73,43 @@ export function parsePage(html: string): SearchPage {
   };
 }
 
+/** Adresowo nie ma mapy strony, więc zbieramy linki ze stron województw. */
+const VOIVODESHIP_PAGES: Record<string, string> = {
+  fds: "dolnoslaskie", fkp: "kujawsko-pomorskie", flu: "lubelskie", flb: "lubuskie", fld: "lodzkie",
+  fma: "malopolskie", fmz: "mazowieckie", fop: "opolskie", fpk: "podkarpackie", fpd: "podlaskie",
+  fpm: "pomorskie", fsl: "slaskie", fsk: "swietokrzyskie", fwn: "warminsko-mazurskie",
+  fwp: "wielkopolskie", fzp: "zachodniopomorskie",
+};
+
+export function parsePlaces(html: string, voivodeship: string): PlaceEntry[] {
+  const $ = cheerio.load(html);
+  const found = new Map<string, PlaceEntry>();
+  $('a[href*="/domy/"]').each((_, el) => {
+    const link = $(el);
+    const path = new URL(link.attr("href")!, ORIGIN).pathname;
+    const slug = path.match(/^\/domy\/([A-Za-z0-9\-_]+)\/$/)?.[1];
+    const name = clean(link.text()).replace(/^Domy\s+/, "").replace(/^powiat\s+/, "");
+    if (!slug || !name) return;
+    const isCounty = slug.startsWith("powiat-");
+    // wsie są zagnieżdżone pod swoim powiatem, np. id="powiat-tatrzanski217547-22"
+    const county = isCounty
+      ? slug.slice("powiat-".length)
+      : link.closest('div[id^="powiat-"]').attr("id")?.match(/^powiat-([a-z\-]+)/)?.[1] ?? null;
+    if (found.get(path)?.county) return;
+    found.set(path, { ref: path, name, level: isCounty ? "county" : "locality", voivodeship, county, commune: null });
+  });
+  return [...found.values()];
+}
+
+async function listPlaces(http: Http): Promise<PlaceEntry[]> {
+  const places: PlaceEntry[] = [];
+  for (const [code, voivodeship] of Object.entries(VOIVODESHIP_PAGES)) {
+    places.push(...parsePlaces(await http.get(`${ORIGIN}/domy/${code}`), voivodeship));
+  }
+  if (!places.length) throw new Error("Adresowo: nie znaleziono listy miejscowości. Portal mógł zmienić układ.");
+  return places;
+}
+
 export const adresowo: Source = {
   id: "adresowo",
   label: "Adresowo",
@@ -80,6 +117,7 @@ export const adresowo: Source = {
   pageHosts: /^(www\.)?adresowo\.pl$/,
   imageHosts: /(^|\.)adresowa\.pl$/,
   parsePlaceUrl,
+  listPlaces,
   async search(_criteria, place, page, http) {
     // Filtrów w adresie nie używamy; kryteria sprawdza aplikacja.
     return parsePage(await http.get(page ?? ORIGIN + place));

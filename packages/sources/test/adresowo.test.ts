@@ -31,3 +31,15 @@ test("Adresowo: strona bez nazwy miejsca to nierozpoznany adres", () => {
     assert.equal(adresowo.parsePage(page(`Domy na sprzedaż ${name} Najwięcej bez pośredników`)).offers.length, 0);
   }
 });
+
+test("Adresowo: miejsca ze strony województwa razem z powiatem wsi", () => {
+  const html = `<a href="/domy/">Domy na sprzedaż</a><a href="/domy/nowy-sacz-h/">Domy Nowy Sącz</a>
+    <a href="/domy/powiat-tatrzanski/">Domy tatrzański</a>
+    <div id="powiat-tatrzanski217547-22"><a href="/domy/zab/">Ząb</a></div>
+    <a href="/domy/_l2">2</a><a href="/domy/fma">Domy małopolskie</a>`;
+  assert.deepEqual(adresowo.parsePlaces(html, "malopolskie").map((p) => [p.ref, p.name, p.level, p.county]), [
+    ["/domy/nowy-sacz-h/", "Nowy Sącz", "locality", null],
+    ["/domy/powiat-tatrzanski/", "tatrzański", "county", "tatrzanski"],
+    ["/domy/zab/", "Ząb", "locality", "tatrzanski"],
+  ]);
+});
