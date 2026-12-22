@@ -118,3 +118,16 @@ test("link, którego portal nie rozpoznaje, nie staje się miejscem", async (t) 
   assert.equal(store.places().length, 0);
   db.close();
 });
+
+test("to samo ogłoszenie pod dwoma identyfikatorami ma jeden link", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "agg-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const s = start(dir);
+  const searchId = s.store.addSearch("x", { placeIds: [] }, 0);
+  const url = "https://www.otodom.pl/pl/oferta/dom-IDbbb";
+  s.store.saveOffers(searchId, "otodom", [offer({ sourceId: "1", url }), offer({ sourceId: "2", url })]);
+  const [only, ...rest] = s.store.searchOffers(searchId);
+  assert.equal(rest.length, 0);
+  assert.equal(only!.listings.length, 1);
+  s.db.close();
+});

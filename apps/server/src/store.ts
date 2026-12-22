@@ -195,7 +195,8 @@ export function createStore(db: Db) {
       return {
         ...fields,
         id: offerId,
-        listings: listings.map((l) => ({ source: l.source, url: l.url, price: l.price })),
+        // portal potrafi podać to samo ogłoszenie pod dwoma identyfikatorami
+        listings: [...new Map(listings.map((l) => [l.url, { source: l.source, url: l.url, price: l.price }])).values()],
         missing: [],
         isNew: false,
         foundAt: 0,
