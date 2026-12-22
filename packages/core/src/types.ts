@@ -1,0 +1,65 @@
+export type Market = "primary" | "secondary";
+
+export interface Criteria {
+  placeIds: number[];
+  priceMin?: number | null;
+  priceMax?: number | null;
+  areaMin?: number | null;
+  areaMax?: number | null;
+  plotMin?: number | null;
+  plotMax?: number | null;
+  roomsMin?: number | null;
+  market?: Market | null;
+  privateOnly?: boolean;
+}
+
+/** Pola oferty, po których filtrujemy. `null` znaczy „portal nie podał”. */
+export interface OfferFields {
+  price: number | null;
+  areaM2: number | null;
+  plotM2: number | null;
+  rooms: number | null;
+  market: Market | null;
+  isPrivate: boolean | null;
+}
+
+export interface RawOffer extends OfferFields {
+  sourceId: string;
+  url: string;
+  /** Link do tego samego ogłoszenia w innym portalu (OLX → Otodom). */
+  externalUrl: string | null;
+  title: string;
+  location: string | null;
+  imageUrl: string | null;
+}
+
+export type PlaceRef = string;
+export type PageToken = string;
+
+export interface Http {
+  get(url: string): Promise<string>;
+}
+
+export interface SearchPage {
+  offers: RawOffer[];
+  next: PageToken | null;
+  /** Nagłówek strony wyników, czyli jak portal zrozumiał miejsce. */
+  areaLabel: string | null;
+  total: number | null;
+}
+
+export interface Source {
+  id: string;
+  label: string;
+  minDelayMs: number;
+  /** Domeny, z których wolno pobierać strony i zdjęcia. */
+  pageHosts: RegExp;
+  imageHosts: RegExp;
+  parsePlaceUrl(url: string): PlaceRef | null;
+  search(criteria: Criteria, place: PlaceRef, page: PageToken | null, http: Http): Promise<SearchPage>;
+}
+
+/** Portal odmawia dostępu (403, 429, CAPTCHA). Nie obchodzimy tego. */
+export class BlockedError extends Error {
+  name = "BlockedError";
+}
