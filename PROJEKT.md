@@ -1,6 +1,6 @@
 # Agregator ofert domów: projekt wersji 1
 
-Stan na 2026-12-22. Dokument opisuje projekt, kod jeszcze nie powstał.
+Stan na 2026-12-22. Wersja 1 jest zbudowana; różnice względem pierwotnego projektu są w punkcie 11.
 
 ## 1. Zakres
 
@@ -153,3 +153,13 @@ W wersji 1 serwer słucha tylko na `127.0.0.1`. Nie wolno otwierać go na sieć 
 - Dokładne nazwy filtrów metrażu, działki i pokoi w Otodom oraz rynku i sprzedawcy w OLX.
 - Czy Adresowo ma filtry ceny w adresie. Jeśli tak, pobierzemy mniej stron.
 - Limit 10 stron może uciąć wyniki w dużych miastach. Aplikacja ma to wtedy wyraźnie pokazać.
+
+## 11. Wyszło w praktyce
+
+- Limit 10 stron działa na portal **i miejsce**, żeby kilka miejsc nie obcinało się nawzajem.
+- Liczbę pokoi w Otodom filtrujemy u siebie, nie w adresie.
+- Powierzchni działki z opisów Adresowo nie czytamy, bo błędny odczyt ukryłby ofertę.
+- Baza to wbudowany `node:sqlite` (Node.js 26), bez bibliotek kompilowanych.
+- Test na żywo (domy w Krakowie do 1,2 mln zł): 121 pasujących ofert, 21 połączonych par OLX i Otodom.
+- Zostało 12 grup ofert z różnych portali o tej samej cenie i metrażu. To prawdopodobne duplikaty,
+  głównie z Adresowo, których wersja 1 świadomie nie łączy.
