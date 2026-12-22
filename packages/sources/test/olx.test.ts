@@ -26,3 +26,12 @@ test("OLX: rozpoznawanie linków i filtry w adresie", () => {
 test("OLX: zmieniony układ strony daje czytelny błąd", () => {
   assert.throws(() => olx.parsePage("<html></html>", 1), /zmienić układ/);
 });
+
+test("OLX: miejsca z mapy strony i województwo z wyników", () => {
+  const places = olx.parseSitemap(
+    "<loc>https://www.olx.pl/zielonki_129741/</loc><loc>https://www.olx.pl/nowy-sacz/</loc><loc>https://www.olx.pl/dom/q-x/</loc>",
+  );
+  assert.deepEqual(places.map((p) => [p.ref, p.name]), [["zielonki_129741", "zielonki"], ["nowy-sacz", "nowy sacz"]]);
+  assert.deepEqual(olx.parseRegion("Zielonki, Świętokrzyskie"), { name: "Zielonki", voivodeship: "swietokrzyskie" });
+  assert.equal(olx.parseRegion(null), null);
+});

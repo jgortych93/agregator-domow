@@ -1,4 +1,5 @@
-import type { Criteria, RawOffer, SearchPage, Source } from "@agg/core";
+import { slugify } from "@agg/core";
+import type { Criteria, PlaceEntry, RawOffer, SearchPage, Source } from "@agg/core";
 import { num, parseUrl, setParam, unreadable } from "./util.ts";
 
 const BASE = "https://www.olx.pl/nieruchomosci/domy/sprzedaz/";
@@ -62,6 +63,24 @@ export function parsePage(html: string, page: number): SearchPage {
   };
 }
 
+/** Mapa strony ma tylko slugi; województwo dopytujemy dla wybranych nazw. */
+export function parseSitemap(xml: string): PlaceEntry[] {
+  return [...xml.matchAll(/<loc>\s*https:\/\/www\.olx\.pl\/([a-z0-9\-]+(?:_\d+)?)\/\s*<\/loc>/g)].map((m) => ({
+    ref: m[1]!,
+    name: m[1]!.replace(/_\d+$/, "").replace(/-+/g, " "),
+    level: "locality",
+    voivodeship: null,
+    county: null,
+    commune: null,
+  }));
+}
+
+/** "Zielonki, Małopolskie" → nazwa z polskimi znakami i slug województwa. */
+export function parseRegion(label: string | null): { name: string; voivodeship: string } | null {
+  const parts = label?.split(",").map((p) => p.trim()) ?? [];
+  return parts.length > 1 ? { name: parts[0]!, voivodeship: slugify(parts.at(-1)!) } : null;
+}
+
 export const olx: Source = {
   id: "olx",
   label: "OLX",
@@ -69,6 +88,14 @@ export const olx: Source = {
   pageHosts: /^(www\.)?olx\.pl$/,
   imageHosts: /(^|\.)olxcdn\.com$/,
   parsePlaceUrl,
+  async listPlaces(http) {
+    const places = parseSitemap(await http.get("https://www.olx.pl/sitemap-locations.xml"));
+    if (!places.length) throw new Error("OLX: mapa strony nie zawiera miejscowości.");
+    return places;
+  },
+  async describePlace(place, http) {
+    return parseRegion(parsePage(await http.get(buildUrl({ placeIds: [] }, place, 1)), 1).areaLabel);
+  },
   async search(criteria, place, page, http) {
     const n = Number(page ?? 1);
     return parsePage(await http.get(buildUrl(criteria, place, n)), n);
