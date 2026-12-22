@@ -2,7 +2,7 @@ import { useState } from "react";
 import { api, useLoad } from "./api.ts";
 import type { Group, Offer, Place, Search, SourceInfo } from "./api.ts";
 import { OfferCard } from "./OfferCard.tsx";
-import { PlaceForm } from "./PlaceForm.tsx";
+import { AddPlace } from "./AddPlace.tsx";
 import { SearchForm } from "./SearchForm.tsx";
 import { ConfirmButton, ErrorBox } from "./ui.tsx";
 
@@ -13,7 +13,7 @@ export function NewSearch() {
     return (
       <>
         <h1>Zacznij od miejsca</h1>
-        <PlaceForm onAdded={places.reload} />
+        <AddPlace onAdded={places.reload} />
       </>
     );
   }

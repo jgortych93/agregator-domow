@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api, useLoad } from "./api.ts";
 import type { Place, SourceInfo } from "./api.ts";
-import { PlaceForm } from "./PlaceForm.tsx";
+import { AddPlace } from "./AddPlace.tsx";
 import { ConfirmButton, ErrorBox } from "./ui.tsx";
 
 export function Settings() {
@@ -41,7 +41,7 @@ export function Settings() {
           ))}
         </ul>
       </section>
-      <PlaceForm onAdded={places.reload} />
+      <AddPlace onAdded={places.reload} />
     </>
   );
 }

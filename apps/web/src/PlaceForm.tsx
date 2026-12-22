@@ -34,7 +34,7 @@ export function PlaceForm({ onAdded }: { onAdded: () => void }) {
         onAdded();
       });
     }}>
-      <h2>Nowe miejsce</h2>
+      <h2>Miejsce z linków</h2>
       <p className="hint">
         Otwórz w portalu listę domów na sprzedaż dla wybranej okolicy i wklej jej adres. Wystarczy jeden portal,
         ale tylko portale z linkiem będą przeszukiwane.
