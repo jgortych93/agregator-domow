@@ -1,4 +1,5 @@
 import * as cheerio from "cheerio";
+import { UnknownPlaceError } from "@agg/core";
 import type { RawOffer, SearchPage, Source } from "@agg/core";
 import { num, parseUrl, unreadable } from "./util.ts";
 
@@ -13,10 +14,19 @@ export function parsePlaceUrl(input: string): string | null {
 
 const clean = (s: string) => s.replace(/\s+/g, " ").trim();
 
+/** Nieznane miejsce: nagłówek bez nazwy, taki jak dla całej Polski, i żadnego błędu HTTP. */
+function namesPlace(heading: string): boolean {
+  return heading.replace(/Domy na sprzedaż|Najwięcej bez pośredników|strona \d+|[\s,]/g, "") !== "";
+}
+
 export function parsePage(html: string): SearchPage {
   const $ = cheerio.load(html);
   const list = $("#offer-list-results");
   if (!list.length) throw unreadable("Adresowo", html);
+  const heading = clean($("h1").first().text());
+  if (!namesPlace(heading)) {
+    throw new UnknownPlaceError("Adresowo nie rozpoznaje tego miejsca. Skopiuj adres listy domów prosto z portalu.");
+  }
 
   const offers: RawOffer[] = [];
   list.find("[data-offer-card][data-id]").each((_, el) => {
@@ -58,7 +68,7 @@ export function parsePage(html: string): SearchPage {
   return {
     offers,
     next: next ? new URL(next, ORIGIN).toString() : null,
-    areaLabel: clean($("h1").first().text()) || null,
+    areaLabel: heading,
     total: num(clean($("header").text()).match(/(\d[\d ]*) ofert/)?.[1]),
   };
 }
@@ -73,5 +83,8 @@ export const adresowo: Source = {
   async search(_criteria, place, page, http) {
     // Filtrów w adresie nie używamy; kryteria sprawdza aplikacja.
     return parsePage(await http.get(page ?? ORIGIN + place));
+  },
+  async verifyPlace(place, http) {
+    parsePage(await http.get(ORIGIN + place));
   },
 };

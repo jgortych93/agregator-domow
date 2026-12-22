@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BlockedError } from "@agg/core";
+import { BlockedError, UnknownPlaceError } from "@agg/core";
 import type { RawOffer, Source } from "@agg/core";
 import { createApp } from "../src/app.ts";
 import { openDb } from "../src/db.ts";
@@ -98,4 +98,23 @@ test("serwer odrzuca obce strony i błędne dane", async (t) => {
   assert.equal((await s.call("POST", "/api/groups", { name: "" })).status, 400);
   assert.equal((await s.call("GET", "/api/images/..%2Ft.db")).status, 404);
   s.db.close();
+});
+
+test("link, którego portal nie rozpoznaje, nie staje się miejscem", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "agg-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const picky: Source = {
+    ...fake("adresowo", () => []),
+    verifyPlace: async () => {
+      throw new UnknownPlaceError("nie znam");
+    },
+  };
+  const db = openDb(join(dir, "t.db"));
+  const { app, store } = createApp({ db, sources: [picky], dataDir: dir, delayMs: 0 });
+  const res = await app.inject({
+    method: "POST", url: "/api/places", headers: { host: "localhost" }, payload: { name: "x", urls: ["adresowo"] },
+  });
+  assert.equal(res.statusCode, 400);
+  assert.equal(store.places().length, 0);
+  db.close();
 });

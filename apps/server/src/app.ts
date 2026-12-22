@@ -2,6 +2,7 @@ import { createReadStream, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
+import { UnknownPlaceError } from "@agg/core";
 import type { Criteria, Http, Source } from "@agg/core";
 import { createHttp } from "@agg/sources";
 import type { Fetch } from "@agg/sources";
@@ -119,9 +120,20 @@ export function createApp(options: AppOptions) {
       }),
     );
   });
-  app.post("/api/places", body({ name, urls: urlsSchema }, ["name", "urls"]), async (req: any) => ({
-    id: store.addPlace(req.body.name, parsePlace(req.body.urls)),
-  }));
+  app.post("/api/places", body({ name, urls: urlsSchema }, ["name", "urls"]), async (req: any) => {
+    const refs = parsePlace(req.body.urls);
+    for (const source of sources) {
+      const ref = refs[source.id];
+      if (ref == null || !source.verifyPlace) continue;
+      try {
+        await source.verifyPlace(ref, https.get(source.id)!);
+      } catch (e) {
+        if (e instanceof UnknownPlaceError) throw new HttpError(400, e.message);
+        // Brak sieci lub blokada nie mówią nic o adresie, więc miejsce można dodać.
+      }
+    }
+    return { id: store.addPlace(req.body.name, refs) };
+  });
   app.delete("/api/places/:id", async (req) => {
     const placeId = num(req, "id");
     const used = store.searches().filter((s) => s.criteria.placeIds.includes(placeId));

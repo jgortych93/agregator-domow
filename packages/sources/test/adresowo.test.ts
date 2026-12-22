@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { BlockedError } from "@agg/core";
+import { BlockedError, UnknownPlaceError } from "@agg/core";
 import * as adresowo from "../src/adresowo.ts";
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
@@ -21,4 +21,13 @@ test("Adresowo: rozpoznawanie linków i CAPTCHA jako blokada", () => {
   assert.equal(adresowo.parsePlaceUrl("https://adresowo.pl/domy/krakow/_l3"), "/domy/krakow/");
   assert.equal(adresowo.parsePlaceUrl("https://adresowo.pl/f/domy/wieliczka-1/g10"), "/f/domy/wieliczka-1/g10");
   assert.throws(() => adresowo.parsePage("<html>captcha</html>"), BlockedError);
+});
+
+test("Adresowo: strona bez nazwy miejsca to nierozpoznany adres", () => {
+  const page = (h1: string) => `<h1>${h1}</h1><div id="offer-list-results"></div>`;
+  assert.throws(() => adresowo.parsePage(page("Domy na sprzedaż Najwięcej bez pośredników")), UnknownPlaceError);
+  assert.throws(() => adresowo.parsePage(page("Domy na sprzedaż Najwięcej bez pośredników , strona 2")), UnknownPlaceError);
+  for (const name of ["Wieliczka", "powiat wielicki", ", małopolskie"]) {
+    assert.equal(adresowo.parsePage(page(`Domy na sprzedaż ${name} Najwięcej bez pośredników`)).offers.length, 0);
+  }
 });

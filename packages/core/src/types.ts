@@ -57,6 +57,13 @@ export interface Source {
   imageHosts: RegExp;
   parsePlaceUrl(url: string): PlaceRef | null;
   search(criteria: Criteria, place: PlaceRef, page: PageToken | null, http: Http): Promise<SearchPage>;
+  /** Dla portali, które zły adres przyjmują po cichu: rzuca `UnknownPlaceError`. */
+  verifyPlace?(place: PlaceRef, http: Http): Promise<void>;
+}
+
+/** Portal nie zna miejsca z adresu. */
+export class UnknownPlaceError extends Error {
+  name = "UnknownPlaceError";
 }
 
 /** Portal odmawia dostępu (403, 429, CAPTCHA). Nie obchodzimy tego. */
