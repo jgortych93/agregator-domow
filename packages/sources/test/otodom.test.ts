@@ -37,11 +37,14 @@ test("Otodom: miejsca z mapy strony bez powtórzeń tego samego obszaru", () => 
     "mieszkanie/malopolskie/krakow", "dom/malopolskie/krakow/krakow/krakow",
     "dom/malopolskie/krakow/krakow/krakow/swoszowice",
     "dom/lodzkie/brzezinski/gmina-miejska--brzeziny", "dom/lodzkie/brzezinski/gmina-miejska--brzeziny/brzeziny",
+    "dom/malopolskie/tarnow", "dom/lodzkie/piotrkow-trybunalski",
   ].map(url).join(""));
   assert.deepEqual(otodom.placesFromPaths(paths).map((p) => [p.level, p.name, p.county]), [
     ["county", "wielicki", "wielicki"],
     ["locality", "krakow", "krakow"],
     ["district", "swoszowice", "krakow"],
     ["locality", "brzeziny", "brzezinski"],
+    ["locality", "tarnow", "tarnow"],
+    ["locality", "piotrkow trybunalski", "piotrkow-trybunalski"],
   ]);
 });

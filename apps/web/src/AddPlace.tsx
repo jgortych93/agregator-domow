@@ -25,7 +25,7 @@ function describe(s: PlaceSuggestion) {
   }[s.level];
   const own = slugify(s.name);
   const detail = [
-    s.level !== "county" && s.county && s.county !== own && `pow. ${words(s.county)}`,
+    s.level !== "county" && s.county && slugify(s.county) !== own && s.county !== s.commune && `pow. ${words(s.county)}`,
     (s.level === "locality" || s.level === "district") && s.commune && s.commune !== own && `gm. ${words(s.commune)}`,
     s.level !== "voivodeship" && (voivodeship ?? "województwo nieznane"),
   ].filter(Boolean).join(" · ");

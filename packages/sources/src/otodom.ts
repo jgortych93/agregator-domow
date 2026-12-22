@@ -76,6 +76,11 @@ export function parseSitemap(xml: string): string[] {
   return [...xml.matchAll(/\/pl\/wyniki\/sprzedaz\/[^/<\s]+\/([a-z0-9\-_/]+?)\/?\s*</g)].map((m) => m[1]!);
 }
 
+/** Powiaty ziemskie to przymiotniki (wielicki); inne nazwy to miasta na prawach powiatu. */
+function isCity(county: string): boolean {
+  return county === "piotrkow-trybunalski" || !/(ski|cki|dzki)(-(wschodni|zachodni))?$/.test(county);
+}
+
 export function placesFromPaths(paths: string[]): PlaceEntry[] {
   const all = new Set(paths);
   for (const path of all) {
@@ -89,7 +94,7 @@ export function placesFromPaths(paths: string[]): PlaceEntry[] {
   return [...all].flatMap((ref): PlaceEntry[] => {
     const s = ref.split("/");
     if (s.length > LEVELS.length) return [];
-    const cityCounty = s.length > 2 && s.slice(1).every((x) => bare(x) === s[1]);
+    const cityCounty = s.length > 1 && isCity(s[1]!) && s.slice(1).every((x) => bare(x) === s[1]);
     return [{
       ref,
       name: bare(s.at(-1)!).replace(/-+/g, " "),
