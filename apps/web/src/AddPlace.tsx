@@ -83,6 +83,12 @@ export function AddPlace({ onAdded }: { onAdded: () => void }) {
                     Przeszuka: {Object.keys(s.refs).map(label).join(", ")}
                     {missing.length > 0 && <span className="missing"> · bez: {missing.join(", ")}</span>}
                   </div>
+                  {s.level === "commune" && Object.keys(s.refs).some((id) => id !== "otodom") && (
+                    <div className="missing">
+                      Całą gminę obejmie tylko Otodom. {Object.keys(s.refs).filter((id) => id !== "otodom").map(label).join(" i ")}: sama
+                      miejscowość {s.name}.
+                    </div>
+                  )}
                 </div>
                 <button type="button" disabled={busy} onClick={() => void act(async () => {
                   await api("POST", "/api/places/from-suggestion", { name: d.name, refs: s.refs });
