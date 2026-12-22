@@ -46,3 +46,16 @@ test("nazwa dostaje polskie znaki i można zawęzić do powiatu", () => {
   ]);
   assert.deepEqual(found.map((s) => [s.level, s.name]), [["county", "Niepołomicki"]]);
 });
+
+test("miasto wygrywa z gminą wiejską o tej samej nazwie", () => {
+  const found = suggestPlaces("tarnów", [
+    e("otodom", "miasto", { name: "tarnow", county: "tarnow" }),
+    e("otodom", "gmina", { name: "tarnow", level: "commune", county: "tarnowski" }),
+    e("adresowo", "a", { name: "Tarnów" }),
+    e("olx", "x", { name: "Tarnów" }),
+  ]);
+  assert.deepEqual(found.map((s) => [s.level, s.refs]), [
+    ["locality", { otodom: "miasto", adresowo: "a", olx: "x" }],
+    ["commune", { otodom: "gmina" }],
+  ]);
+});

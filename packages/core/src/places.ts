@@ -60,7 +60,10 @@ export function suggestPlaces(query: string, entries: Entry[]): PlaceSuggestion[
     for (const e of mine) {
       // dwa wpisy portalu, których nie odróżnimy: żadnego nie przypisujemy na siłę
       const twins = mine.filter((x) => x.voivodeship === e.voivodeship && x.county === e.county && x.level === e.level);
-      const targets = result.filter((s) => !(source in s.refs) && compatible(e, s));
+      const all = result.filter((s) => !(source in s.refs) && compatible(e, s));
+      // miasto na prawach powiatu ma pierwszeństwo przed wiejską gminą o tej samej nazwie
+      const cities = all.filter((s) => s.level === "locality" && s.county === slugify(s.name));
+      const targets = cities.length ? cities : all;
       const counties = new Set(targets.map((s) => s.county).filter(Boolean));
       if (twins.length === 1 && targets.length && counties.size <= 1) targets.forEach((s) => (s.refs[source] = e.ref));
       else result.push(own(e));
