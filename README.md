@@ -1,5 +1,7 @@
 # Agregator domów
 
+> Ten projekt to vibe coding z Claude.
+
 Lokalna aplikacja do przeszukiwania ofert domów na sprzedaż w Otodom, OLX i Adresowo, z własnymi grupami ofert.
 Projekt i decyzje: [PROJEKT.md](PROJEKT.md).
 
