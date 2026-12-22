@@ -1,0 +1,54 @@
+import type { Criteria } from "@agg/core";
+import { useCallback, useEffect, useState } from "react";
+
+export interface SourceInfo { id: string; label: string; enabled: boolean }
+export interface Place { id: number; name: string; refs: Record<string, string> }
+export interface Run { source: string; status: string; found: number; error: string | null }
+export interface Search {
+  id: number; name: string; criteria: Criteria; refreshHours: number; lastRunAt: number | null;
+  runs: Run[]; running: boolean; total: number; fresh: number;
+}
+export interface Link { source: string; url: string }
+export interface Offer {
+  id: number; title: string; imageUrl: string | null; price: number | null; areaM2: number | null;
+  plotM2: number | null; rooms: number | null; location: string | null;
+  listings: (Link & { price: number | null })[]; missing: string[]; isNew: boolean; foundAt: number; groupIds: number[];
+}
+export interface Group { id: number; name: string; count: number; cover: string | null }
+export interface GroupItem { offerId: number; title: string; image: string | null; price: number | null; links: Link[] }
+
+export async function api<T = unknown>(method: string, url: string, body?: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(data?.message ?? `Błąd ${res.status}`);
+  return data as T;
+}
+
+/** Pobiera dane z API; `pollMs` > 0 odświeża je co chwilę. */
+export function useLoad<T>(url: string, pollMs = 0) {
+  const [state, setState] = useState<{ url: string; data?: T; error?: string }>({ url });
+  const reload = useCallback(async () => {
+    try {
+      const data = await api<T>("GET", url);
+      setState({ url, data });
+    } catch (e) {
+      setState((s) => ({ ...s, url, error: (e as Error).message }));
+    }
+  }, [url]);
+  useEffect(() => void reload(), [reload]);
+  useEffect(() => {
+    if (!pollMs) return;
+    const timer = setInterval(reload, pollMs);
+    return () => clearInterval(timer);
+  }, [reload, pollMs]);
+  const current = state.url === url ? state : { data: undefined, error: undefined };
+  return { data: current.data, error: current.error, reload };
+}
+
+const money = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 0 });
+export const zl = (v: number | null) => (v == null ? "cena: brak danych" : `${money.format(v)} zł`);
+export const m2 = (v: number) => `${money.format(v)} m²`;
