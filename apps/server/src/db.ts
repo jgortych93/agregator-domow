@@ -46,8 +46,19 @@ CREATE TABLE group_items (
 CREATE TABLE source_settings (source TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 1, blocked_at INTEGER);
 `;
 
+/** Listy miejsc z portali, do wyszukiwania po nazwie. */
+const PLACE_INDEX = `
+CREATE TABLE place_index (
+  source TEXT NOT NULL, ref TEXT NOT NULL, key TEXT NOT NULL, name TEXT NOT NULL,
+  level TEXT NOT NULL, voivodeship TEXT, county TEXT, commune TEXT,
+  PRIMARY KEY (source, ref)
+);
+CREATE INDEX place_index_key ON place_index(key);
+CREATE TABLE place_index_state (source TEXT PRIMARY KEY, updated_at INTEGER NOT NULL);
+`;
+
 /** Kolejne wersje schematu dopisujemy na końcu tej listy. */
-const MIGRATIONS = [SCHEMA];
+const MIGRATIONS = [SCHEMA, PLACE_INDEX];
 
 export type Db = DatabaseSync;
 

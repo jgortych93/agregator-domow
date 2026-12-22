@@ -7,6 +7,7 @@ import type { Criteria, Http, Source } from "@agg/core";
 import { createHttp } from "@agg/sources";
 import type { Fetch } from "@agg/sources";
 import type { Db } from "./db.ts";
+import { createDirectory } from "./directory.ts";
 import { saveImage } from "./images.ts";
 import { createRunner } from "./runner.ts";
 import { createStore } from "./store.ts";
@@ -65,6 +66,7 @@ export function createApp(options: AppOptions) {
   const store = createStore(db);
   const https = new Map<string, Http>(sources.map((s) => [s.id, createHttp(s, fetchFn, delayMs)]));
   const runner = createRunner(store, sources, https);
+  const directory = createDirectory(store, sources, https);
   // removeAdditional: false, żeby literówka w polu dawała błąd zamiast znikać po cichu
   const app = Fastify({ ajv: { customOptions: { removeAdditional: false, coerceTypes: false } } });
 
@@ -131,6 +133,19 @@ export function createApp(options: AppOptions) {
         if (e instanceof UnknownPlaceError) throw new HttpError(400, e.message);
         // Brak sieci lub blokada nie mówią nic o adresie, więc miejsce można dodać.
       }
+    }
+    return { id: store.addPlace(req.body.name, refs) };
+  });
+  // POST, bo pierwsze wyszukanie pobiera listy z portali
+  app.post("/api/places/search", body({ q: { type: "string", minLength: 2, maxLength: 100 } }, ["q"]), async (req: any) =>
+    directory.search(req.body.q),
+  );
+  const refsSchema = { type: "object", minProperties: 1, additionalProperties: { type: "string", maxLength: 300 } };
+  app.post("/api/places/from-suggestion", body({ name, refs: refsSchema }, ["name", "refs"]), async (req: any) => {
+    const refs = req.body.refs as Record<string, string>;
+    // Przyjmujemy tylko adresy z pobranych list, nigdy dowolne ścieżki.
+    for (const [source, ref] of Object.entries(refs)) {
+      if (!store.hasPlaceRef(source, ref)) throw new HttpError(400, "Nie ma takiego miejsca na liście. Wyszukaj je jeszcze raz.");
     }
     return { id: store.addPlace(req.body.name, refs) };
   });

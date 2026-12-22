@@ -1,5 +1,5 @@
-import { matchOffer, mergeListings, offerKey } from "@agg/core";
-import type { Criteria, Market, RawOffer } from "@agg/core";
+import { matchOffer, mergeListings, offerKey, slugify } from "@agg/core";
+import type { Criteria, Market, PlaceEntry, RawOffer } from "@agg/core";
 import type { Db } from "./db.ts";
 import { transaction } from "./db.ts";
 
@@ -72,6 +72,42 @@ export function createStore(db: Db) {
     },
     deletePlace(id: number) {
       run("DELETE FROM places WHERE id = ?", id);
+    },
+
+    // --- listy miejsc z portali ---
+    placeIndexUpdatedAt(source: string): number | null {
+      return get("SELECT updated_at FROM place_index_state WHERE source = ?", source)?.updated_at ?? null;
+    },
+    replacePlaceIndex(source: string, entries: PlaceEntry[]) {
+      transaction(db, () => {
+        // województwa i pisownię ustalone wcześniej zachowujemy
+        const known = new Map(
+          all("SELECT ref, name, voivodeship FROM place_index WHERE source = ? AND voivodeship IS NOT NULL", source)
+            .map((r) => [r.ref, r]),
+        );
+        run("DELETE FROM place_index WHERE source = ?", source);
+        const insert = db.prepare("INSERT OR IGNORE INTO place_index VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+        for (const e of entries) {
+          const old = e.voivodeship == null ? known.get(e.ref) : undefined;
+          insert.run(source, e.ref, slugify(e.name), old?.name ?? e.name, e.level, old?.voivodeship ?? e.voivodeship, e.county, e.commune);
+        }
+        run("INSERT OR REPLACE INTO place_index_state VALUES (?, ?)", source, Date.now());
+      });
+    },
+    placeEntries(key: string, sources: string[]): (PlaceEntry & { source: string })[] {
+      return all("SELECT * FROM place_index WHERE key = ? ORDER BY source, ref", key)
+        .filter((r) => sources.includes(r.source))
+        .map(({ key: _key, ...r }) => r);
+    },
+    setPlaceRegion(source: string, ref: string, name: string, voivodeship: string) {
+      run("UPDATE place_index SET name = ?, voivodeship = ? WHERE source = ? AND ref = ?", name, voivodeship, source, ref);
+    },
+    similarPlaces(key: string): string[] {
+      return all("SELECT name FROM place_index WHERE key LIKE ? GROUP BY key ORDER BY length(key), key LIMIT 8", `${key}%`)
+        .map((r) => r.name);
+    },
+    hasPlaceRef(source: string, ref: string): boolean {
+      return get("SELECT 1 FROM place_index WHERE source = ? AND ref = ?", source, ref) != null;
     },
 
     // --- wyszukiwania ---
