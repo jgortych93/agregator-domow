@@ -43,3 +43,32 @@ test("Adresowo: miejsca ze strony województwa razem z powiatem wsi", () => {
     ["/domy/zab/", "Ząb", "locality", "tatrzanski"],
   ]);
 });
+
+const crumbs = (...items: [string, string][]) => `<script type="application/ld+json">${JSON.stringify({
+  "@type": "BreadcrumbList",
+  itemListElement: items.map(([path, name]) => ({ item: { "@id": `https://adresowo.pl${path}`, name } })),
+})}</script>`;
+const region: [string, string][] = [["/domy/fzp", "zachodniopomorskie"], ["/domy/powiat-stargardzki/", "powiat stargardzki"]];
+const target = { name: "Grzedzice", voivodeship: "zachodniopomorskie", county: "stargardzki" };
+
+test("Adresowo: strona miejscowości musi być z właściwego regionu", () => {
+  const html = crumbs(...region, ["/domy/grzedzice/", "Grzędzice"]);
+  assert.deepEqual(adresowo.confirmPlace(html, target), { ref: "/domy/grzedzice/", name: "Grzędzice" });
+  assert.equal(adresowo.confirmPlace(html, { ...target, county: "gryfinski" }), null);
+  assert.equal(adresowo.confirmPlace(html, { ...target, voivodeship: "lubuskie" }), null);
+  assert.equal(adresowo.confirmPlace(crumbs(...region), target), null);
+  assert.equal(adresowo.confirmPlace("<h1>Domy</h1>", target), null);
+});
+
+test("Adresowo: adres z przyrostkiem bierzemy z listy powiatu", async () => {
+  const asked: string[] = [];
+  const http = {
+    get: async (url: string) => {
+      asked.push(new URL(url).pathname);
+      return url.includes("/powiat-") ? crumbs(...region) + '<a href="/domy/grabowo-M/">Domy Grabowo</a>' : "";
+    },
+  };
+  const found = await adresowo.adresowo.findPlace!({ ...target, name: "Grabowo" }, http);
+  assert.deepEqual(found, { ref: "/domy/grabowo-M/", name: "Grabowo" });
+  assert.deepEqual(asked, ["/domy/grabowo/", "/domy/powiat-stargardzki/"]);
+});

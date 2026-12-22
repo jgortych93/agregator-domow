@@ -170,5 +170,9 @@ W wersji 1 serwer słucha tylko na `127.0.0.1`. Nie wolno otwierać go na sieć 
   używamy, bo leży w ścieżkach zamkniętych w `robots.txt`.
 - **Łączenie:** Otodom daje pełną hierarchię i jest szkieletem. OLX i Adresowo dołączamy tylko przy jednoznacznym
   dopasowaniu województwa i powiatu; inaczej są osobną pozycją.
-- **Pokrycie:** małych wsi może brakować w części portali. Adresowo pokazuje tylko miejsca z ogłoszeniami.
+- **Pokrycie:** małych wsi może brakować w części portali. Adresowo ma strony tylko dla miejsc z ogłoszeniami.
 - Nowy portal bez publicznej listy miejsc działa dalej przez wklejony link.
+- **Niepełne listy Adresowo:** strony województw i powiatów pokazują tylko część miejscowości. Dla brakującej
+  aplikacja otwiera `/domy/<nazwa>/` i przyjmuje adres tylko wtedy, gdy nawigacja strony wskazuje to samo
+  województwo i powiat. Adresów z przyrostkiem szuka na liście powiatu. Na jedno wyszukanie sprawdza
+  najwyżej 6 miejscowości.

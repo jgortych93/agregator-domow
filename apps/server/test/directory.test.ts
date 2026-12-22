@@ -73,3 +73,30 @@ test("baza z pierwszej wersji dostaje nowe tabele i zachowuje dane", (t) => {
   assert.equal(db.prepare("SELECT count(*) AS n FROM place_index").get()!.n, 0);
   db.close();
 });
+
+test("miejscowość spoza listy portal dopowiada raz i da się ją dodać", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "agg-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const db = openDb(join(dir, "t.db"));
+  const asked: string[] = [];
+  const place = (name: string) => entry(`mal/kr/${name}`, { name, voivodeship: "malopolskie", county: "krakowski" });
+  const { app } = createApp({
+    db, dataDir: dir, delayMs: 0,
+    sources: [
+      source("otodom", { listPlaces: async () => [place("zielonki"), place("bibice")] }),
+      source("adresowo", {
+        listPlaces: async () => [],
+        findPlace: async ({ name }) => (asked.push(name), name === "Zielonki" ? { ref: "/domy/zielonki-M/", name } : null),
+      }),
+    ],
+  });
+  const post = async (url: string, payload: object) =>
+    (await app.inject({ method: "POST", url, payload, headers: { host: "localhost" } })).json();
+
+  for (const q of ["Zielonki", "Zielonki", "Bibice", "Bibice"]) await post("/api/places/search", { q });
+  assert.deepEqual(asked, ["Zielonki", "Bibice"]);
+  const { suggestions } = await post("/api/places/search", { q: "Zielonki" });
+  assert.equal(suggestions[0].refs.adresowo, "/domy/zielonki-M/");
+  assert.ok((await post("/api/places/from-suggestion", { name: "Zielonki", refs: suggestions[0].refs })).id);
+  db.close();
+});

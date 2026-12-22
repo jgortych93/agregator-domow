@@ -1,4 +1,4 @@
-import { parsePlaceQuery, suggestPlaces } from "@agg/core";
+import { parsePlaceQuery, slugify, suggestPlaces } from "@agg/core";
 import type { Http, PlaceSuggestion, Source } from "@agg/core";
 import type { Store } from "./store.ts";
 
@@ -6,6 +6,10 @@ import type { Store } from "./store.ts";
 export const MAX_AGE_MS = 30 * 24 * 3600_000;
 /** Ile razy dopytać portal o województwo przy jednym wyszukaniu. */
 export const MAX_LOOKUPS = 12;
+/** Ile brakujących miejscowości sprawdzić przy jednym wyszukaniu; reszta przy następnym. */
+export const MAX_FINDS = 6;
+/** Po takim czasie pytamy ponownie o miejscowość, której portal nie miał. */
+const NOT_FOUND_AGE_MS = 24 * 3600_000;
 
 export interface PlaceSearchResult {
   suggestions: PlaceSuggestion[];
@@ -16,6 +20,7 @@ export interface PlaceSearchResult {
 
 export function createDirectory(store: Store, sources: Source[], https: Map<string, Http>) {
   const loading = new Map<string, Promise<void>>();
+  const notFound = new Map<string, number>();
 
   function ensure(source: Source): Promise<void> {
     const updated = store.placeIndexUpdatedAt(source.id);
@@ -30,9 +35,30 @@ export function createDirectory(store: Store, sources: Source[], https: Map<stri
     return job;
   }
 
+  /** Dopisuje do list miejscowości, których portal na nich nie pokazuje. */
+  async function complete(source: Source, text: string, entries: ReturnType<Store["placeEntries"]>) {
+    const missing = suggestPlaces(text, entries).flatMap((s) => {
+      const { name, voivodeship, county } = s;
+      // miasta na prawach powiatu są na listach, więc ich nie szukamy
+      if (s.level !== "locality" || source.id in s.refs || !voivodeship || !county || county === slugify(name)) return [];
+      const id = [source.id, voivodeship, county, slugify(name)].join("|");
+      return Date.now() - (notFound.get(id) ?? 0) < NOT_FOUND_AGE_MS ? [] : [{ id, name, voivodeship, county }];
+    });
+    for (const { id, ...target } of missing.slice(0, MAX_FINDS)) {
+      const found = await source.findPlace!(target, https.get(source.id)!);
+      if (!found) {
+        notFound.set(id, Date.now());
+        continue;
+      }
+      const entry = { ...found, level: "locality" as const, voivodeship: target.voivodeship, county: target.county, commune: null };
+      store.addPlaceEntry(source.id, entry);
+      entries.push({ ...entry, source: source.id });
+    }
+  }
+
   return {
     async search(query: string): Promise<PlaceSearchResult> {
-      const { key } = parsePlaceQuery(query);
+      const { key, text } = parsePlaceQuery(query);
       const errors: PlaceSearchResult["errors"] = [];
       if (!key) return { suggestions: [], similar: [], errors };
       const active = sources.filter((s) => s.listPlaces && store.sourceSetting(s.id).enabled);
@@ -54,6 +80,9 @@ export function createDirectory(store: Store, sources: Source[], https: Map<stri
         } catch (e) {
           fail(source, e);
         }
+      }
+      for (const source of active) {
+        if (source.findPlace) await complete(source, text, entries).catch((e) => fail(source, e));
       }
       return { suggestions: suggestPlaces(query, entries), similar: entries.length ? [] : store.similarPlaces(key), errors };
     },

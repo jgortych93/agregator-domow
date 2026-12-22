@@ -60,6 +60,13 @@ export interface PlaceEntry {
   commune: string | null;
 }
 
+/** Miejscowość, o którą pytamy portal. Region jako slugi, np. `zachodniopomorskie`, `stargardzki`. */
+export interface PlaceTarget {
+  name: string;
+  voivodeship: string;
+  county: string;
+}
+
 export interface Source {
   id: string;
   label: string;
@@ -73,6 +80,8 @@ export interface Source {
   verifyPlace?(place: PlaceRef, http: Http): Promise<void>;
   /** Wszystkie miejsca, które portal udostępnia publicznie. Bez tego zostaje wklejanie linków. */
   listPlaces?(http: Http): Promise<PlaceEntry[]>;
+  /** Dla miejscowości spoza listy: szuka jej strony po nazwie i potwierdza region. */
+  findPlace?(target: PlaceTarget, http: Http): Promise<{ ref: PlaceRef; name: string } | null>;
   /** Dopytuje o dane, których brakuje na liście (np. województwo). */
   describePlace?(place: PlaceRef, http: Http): Promise<{ name: string; voivodeship: string } | null>;
 }

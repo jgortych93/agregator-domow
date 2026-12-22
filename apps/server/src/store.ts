@@ -99,6 +99,10 @@ export function createStore(db: Db) {
         .filter((r) => sources.includes(r.source))
         .map(({ key: _key, ...r }) => r);
     },
+    addPlaceEntry(source: string, e: PlaceEntry) {
+      run("INSERT OR REPLACE INTO place_index VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        source, e.ref, slugify(e.name), e.name, e.level, e.voivodeship, e.county, e.commune);
+    },
     setPlaceRegion(source: string, ref: string, name: string, voivodeship: string) {
       run("UPDATE place_index SET name = ?, voivodeship = ? WHERE source = ? AND ref = ?", name, voivodeship, source, ref);
     },

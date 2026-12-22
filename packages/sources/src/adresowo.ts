@@ -1,6 +1,6 @@
 import * as cheerio from "cheerio";
-import { UnknownPlaceError } from "@agg/core";
-import type { Http, PlaceEntry, RawOffer, SearchPage, Source } from "@agg/core";
+import { slugify, UnknownPlaceError } from "@agg/core";
+import type { Http, PlaceEntry, PlaceTarget, RawOffer, SearchPage, Source } from "@agg/core";
 import { num, parseUrl, unreadable } from "./util.ts";
 
 const ORIGIN = "https://adresowo.pl";
@@ -110,6 +110,49 @@ async function listPlaces(http: Http): Promise<PlaceEntry[]> {
   return places;
 }
 
+/** Ścieżka nawigacyjna strony: województwo, powiat, gmina, miejscowość. */
+function breadcrumbs(html: string): { path: string; name: string }[] {
+  const $ = cheerio.load(html);
+  for (const script of $('script[type="application/ld+json"]').toArray()) {
+    try {
+      const data = JSON.parse($(script).text());
+      if (data["@type"] !== "BreadcrumbList") continue;
+      return data.itemListElement.map((e: any) => ({ path: new URL(e.item["@id"]).pathname, name: String(e.item.name) }));
+    } catch {
+      // uszkodzony blok traktujemy jak brak nawigacji
+    }
+  }
+  return [];
+}
+
+function inRegion(crumbs: { path: string; name: string }[], target: PlaceTarget): boolean {
+  return crumbs.some((c) => VOIVODESHIP_PAGES[c.path.slice("/domy/".length)] === target.voivodeship) &&
+    crumbs.some((c) => c.path.startsWith("/domy/powiat-") && slugify(c.name.replace(/^powiat\s+/, "")) === target.county);
+}
+
+/** Czy to strona właśnie tej miejscowości. Ta sama nazwa bywa w wielu województwach. */
+export function confirmPlace(html: string, target: PlaceTarget): { ref: string; name: string } | null {
+  const crumbs = breadcrumbs(html);
+  const last = crumbs.at(-1);
+  if (!last || !inRegion(crumbs, target) || /^\/domy\/(powiat|gmina)-/.test(last.path)) return null;
+  return slugify(last.name) === slugify(target.name) ? { ref: last.path, name: last.name } : null;
+}
+
+/** Listy ze stron województw są niepełne, więc pytamy o konkretną miejscowość. */
+async function findPlace(target: PlaceTarget, http: Http) {
+  const direct = confirmPlace(await http.get(`${ORIGIN}/domy/${slugify(target.name)}/`), target);
+  if (direct) return direct;
+  // adres bywa z przyrostkiem (np. /domy/grabowo-M/); wtedy jest na liście powiatu
+  for (const suffix of ["", "-2"]) {
+    const html = await http.get(`${ORIGIN}/domy/powiat-${target.county}${suffix}/`);
+    if (!inRegion(breadcrumbs(html), target)) continue;
+    const found = parsePlaces(html, target.voivodeship).find((p) =>
+      p.level === "locality" && !p.ref.startsWith("/domy/gmina-") && slugify(p.name) === slugify(target.name));
+    return found ? { ref: found.ref, name: found.name } : null;
+  }
+  return null;
+}
+
 export const adresowo: Source = {
   id: "adresowo",
   label: "Adresowo",
@@ -118,6 +161,7 @@ export const adresowo: Source = {
   imageHosts: /(^|\.)adresowa\.pl$/,
   parsePlaceUrl,
   listPlaces,
+  findPlace,
   async search(_criteria, place, page, http) {
     // Filtrów w adresie nie używamy; kryteria sprawdza aplikacja.
     return parsePage(await http.get(page ?? ORIGIN + place));
