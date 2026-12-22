@@ -1,0 +1,257 @@
+import { matchOffer, mergeListings, offerKey } from "@agg/core";
+import type { Criteria, Market, RawOffer } from "@agg/core";
+import type { Db } from "./db.ts";
+import { transaction } from "./db.ts";
+
+export interface Listing {
+  source: string;
+  url: string;
+  title: string;
+  price: number | null;
+  areaM2: number | null;
+  plotM2: number | null;
+  rooms: number | null;
+  market: Market | null;
+  isPrivate: boolean | null;
+  location: string | null;
+  imageUrl: string | null;
+}
+
+export interface Offer extends Omit<Listing, "source" | "url"> {
+  id: number;
+  listings: { source: string; url: string; price: number | null }[];
+  missing: string[];
+  isNew: boolean;
+  foundAt: number;
+  groupIds: number[];
+}
+
+const toListing = (r: any): Listing => ({
+  source: r.source,
+  url: r.url,
+  title: r.title,
+  price: r.price,
+  areaM2: r.area_m2,
+  plotM2: r.plot_m2,
+  rooms: r.rooms,
+  market: r.market,
+  isPrivate: r.is_private == null ? null : r.is_private === 1,
+  location: r.location,
+  imageUrl: r.image_url,
+});
+
+export function createStore(db: Db) {
+  const all = (sql: string, ...args: any[]) => db.prepare(sql).all(...args) as any[];
+  const get = (sql: string, ...args: any[]) => db.prepare(sql).get(...args) as any;
+  const run = (sql: string, ...args: any[]) => db.prepare(sql).run(...args);
+
+  function listingsFor(offerId: number): Listing[] {
+    return all("SELECT * FROM listings WHERE offer_id = ? ORDER BY source, source_id", offerId).map(toListing);
+  }
+
+  // Po zamknięciu aplikacji w trakcie pobierania nic już nie jest „w toku”.
+  run("UPDATE search_runs SET status = 'error', error = 'Przerwane przez zamknięcie aplikacji.' WHERE status = 'running'");
+
+  return {
+    // --- miejsca ---
+    places(): { id: number; name: string; refs: Record<string, string> }[] {
+      return all("SELECT * FROM places ORDER BY name").map((p) => ({
+        id: p.id,
+        name: p.name,
+        refs: Object.fromEntries(all("SELECT source, ref FROM place_refs WHERE place_id = ?", p.id).map((r) => [r.source, r.ref])),
+      }));
+    },
+    addPlace(name: string, refs: Record<string, string>): number {
+      return transaction(db, () => {
+        const id = Number(run("INSERT INTO places (name) VALUES (?)", name).lastInsertRowid);
+        for (const [source, ref] of Object.entries(refs)) {
+          run("INSERT INTO place_refs VALUES (?, ?, ?)", id, source, ref);
+        }
+        return id;
+      });
+    },
+    deletePlace(id: number) {
+      run("DELETE FROM places WHERE id = ?", id);
+    },
+
+    // --- wyszukiwania ---
+    searches() {
+      return all("SELECT * FROM searches ORDER BY id DESC").map((s) => this.search(s.id)!);
+    },
+    search(id: number) {
+      const s = get("SELECT * FROM searches WHERE id = ?", id);
+      if (!s) return null;
+      return {
+        id: s.id as number,
+        name: s.name as string,
+        criteria: JSON.parse(s.criteria) as Criteria,
+        refreshHours: s.refresh_hours as number,
+        lastRunAt: s.last_run_at as number | null,
+        runs: all("SELECT source, status, found, error, finished_at AS finishedAt FROM search_runs WHERE search_id = ?", id),
+      };
+    },
+    addSearch(name: string, criteria: Criteria, refreshHours: number): number {
+      return Number(
+        run("INSERT INTO searches (name, criteria, refresh_hours) VALUES (?, ?, ?)", name, JSON.stringify(criteria), refreshHours)
+          .lastInsertRowid,
+      );
+    },
+    updateSearch(id: number, name: string, criteria: Criteria, refreshHours: number) {
+      transaction(db, () => {
+        const before = get("SELECT criteria FROM searches WHERE id = ?", id);
+        run("UPDATE searches SET name = ?, criteria = ?, refresh_hours = ? WHERE id = ?", name, JSON.stringify(criteria), refreshHours, id);
+        // Po zmianie kryteriów stare wyniki nie należą już do tego wyszukiwania.
+        if (before && before.criteria !== JSON.stringify(criteria)) {
+          run("DELETE FROM search_offers WHERE search_id = ?", id);
+          run("DELETE FROM search_runs WHERE search_id = ?", id);
+          run("UPDATE searches SET last_run_at = NULL WHERE id = ?", id);
+        }
+      });
+    },
+    deleteSearch(id: number) {
+      run("DELETE FROM searches WHERE id = ?", id);
+    },
+    markSeen(id: number) {
+      run("UPDATE search_offers SET seen = 1 WHERE search_id = ?", id);
+    },
+    setRun(searchId: number, source: string, status: string, found: number, error: string | null) {
+      if (!get("SELECT 1 FROM searches WHERE id = ?", searchId)) return;
+      run(
+        "INSERT OR REPLACE INTO search_runs (search_id, source, finished_at, status, found, error) VALUES (?, ?, ?, ?, ?, ?)",
+        searchId, source, status === "running" ? null : Date.now(), status, found, error,
+      );
+    },
+    setLastRun(searchId: number) {
+      run("UPDATE searches SET last_run_at = ? WHERE id = ?", Date.now(), searchId);
+    },
+
+    // --- ogłoszenia i oferty ---
+    saveOffers(searchId: number, source: string, offers: RawOffer[], now = Date.now()) {
+      // wyszukiwanie mogło zostać usunięte w trakcie pobierania
+      if (!get("SELECT 1 FROM searches WHERE id = ?", searchId)) return;
+      transaction(db, () => {
+        for (const o of offers) {
+          let offerId = get("SELECT offer_id FROM listings WHERE source = ? AND source_id = ?", source, o.sourceId)?.offer_id;
+          if (offerId == null) {
+            const key = offerKey(source, o);
+            run("INSERT OR IGNORE INTO offers (key) VALUES (?)", key);
+            offerId = get("SELECT id FROM offers WHERE key = ?", key).id;
+          }
+          run(
+            `INSERT INTO listings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT (source, source_id) DO UPDATE SET
+               url = excluded.url, title = excluded.title, price = excluded.price,
+               area_m2 = excluded.area_m2, plot_m2 = excluded.plot_m2, rooms = excluded.rooms,
+               market = coalesce(excluded.market, market), is_private = excluded.is_private,
+               location = excluded.location, image_url = excluded.image_url, last_seen = excluded.last_seen`,
+            source, o.sourceId, offerId, o.url, o.title, o.price, o.areaM2, o.plotM2, o.rooms, o.market,
+            o.isPrivate == null ? null : Number(o.isPrivate), o.location, o.imageUrl, now, now,
+          );
+          run("INSERT OR IGNORE INTO search_offers (search_id, offer_id, found_at) VALUES (?, ?, ?)", searchId, offerId, now);
+        }
+      });
+    },
+
+    offer(offerId: number): Offer | null {
+      const listings = listingsFor(offerId);
+      if (!listings.length) return null;
+      const { source: _source, url: _url, ...fields } = mergeListings(listings);
+      return {
+        ...fields,
+        id: offerId,
+        listings: listings.map((l) => ({ source: l.source, url: l.url, price: l.price })),
+        missing: [],
+        isNew: false,
+        foundAt: 0,
+        groupIds: all("SELECT group_id FROM group_items WHERE offer_id = ?", offerId).map((r) => r.group_id),
+      };
+    },
+
+    /** Oferty wyszukiwania, sprawdzone ponownie względem kryteriów. */
+    searchOffers(searchId: number): Offer[] {
+      const search = this.search(searchId);
+      if (!search) return [];
+      const result: Offer[] = [];
+      for (const row of all("SELECT * FROM search_offers WHERE search_id = ? ORDER BY found_at DESC, offer_id", searchId)) {
+        const offer = this.offer(row.offer_id);
+        if (!offer) continue;
+        const match = matchOffer(offer, search.criteria);
+        if (!match.ok) continue;
+        result.push({ ...offer, missing: match.missing, isNew: row.seen === 0, foundAt: row.found_at });
+      }
+      return result;
+    },
+
+    // --- grupy ---
+    groups() {
+      return all("SELECT * FROM bookmark_groups ORDER BY name COLLATE NOCASE").map((g) => {
+        const items = this.groupItems(g.id);
+        return { id: g.id as number, name: g.name as string, count: items.length, cover: items[0]?.image ?? null };
+      });
+    },
+    group(id: number): { id: number; name: string } | null {
+      return get("SELECT id, name FROM bookmark_groups WHERE id = ?", id) ?? null;
+    },
+    addGroup(name: string): number {
+      return Number(run("INSERT INTO bookmark_groups (name) VALUES (?)", name).lastInsertRowid);
+    },
+    renameGroup(id: number, name: string) {
+      run("UPDATE bookmark_groups SET name = ? WHERE id = ?", name, id);
+    },
+    deleteGroup(id: number) {
+      run("DELETE FROM bookmark_groups WHERE id = ?", id);
+    },
+    groupItems(groupId: number) {
+      return all("SELECT * FROM group_items WHERE group_id = ? ORDER BY added_at DESC, offer_id DESC", groupId).map((r) => ({
+        offerId: r.offer_id as number,
+        title: r.title as string,
+        image: r.image_file ? `/api/images/${r.image_file}` : (r.image_url as string | null),
+        price: r.price as number | null,
+        links: JSON.parse(r.links) as { source: string; url: string }[],
+        addedAt: r.added_at as number,
+      }));
+    },
+    addToGroup(groupId: number, offer: Offer, imageFile: string | null) {
+      run(
+        "INSERT OR IGNORE INTO group_items VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        groupId, offer.id, Date.now(), offer.title, offer.imageUrl, imageFile, offer.price,
+        JSON.stringify(offer.listings.map((l) => ({ source: l.source, url: l.url }))),
+      );
+    },
+    removeFromGroup(groupId: number, offerId: number) {
+      run("DELETE FROM group_items WHERE group_id = ? AND offer_id = ?", groupId, offerId);
+    },
+    moveItem(fromId: number, toId: number, offerId: number) {
+      if (fromId === toId) return;
+      transaction(db, () => {
+        run(
+          `INSERT OR IGNORE INTO group_items
+           SELECT ?, offer_id, added_at, title, image_url, image_file, price, links
+           FROM group_items WHERE group_id = ? AND offer_id = ?`,
+          toId, fromId, offerId,
+        );
+        run("DELETE FROM group_items WHERE group_id = ? AND offer_id = ?", fromId, offerId);
+      });
+    },
+
+    // --- portale ---
+    sourceSetting(source: string): { enabled: boolean; blockedAt: number | null } {
+      const r = get("SELECT * FROM source_settings WHERE source = ?", source);
+      return { enabled: r ? r.enabled === 1 : true, blockedAt: r?.blocked_at ?? null };
+    },
+    setSourceEnabled(source: string, enabled: boolean) {
+      run(
+        "INSERT INTO source_settings (source, enabled) VALUES (?, ?) ON CONFLICT (source) DO UPDATE SET enabled = excluded.enabled",
+        source, Number(enabled),
+      );
+    },
+    setSourceBlocked(source: string, at: number | null) {
+      run(
+        "INSERT INTO source_settings (source, blocked_at) VALUES (?, ?) ON CONFLICT (source) DO UPDATE SET blocked_at = excluded.blocked_at",
+        source, at,
+      );
+    },
+  };
+}
+
+export type Store = ReturnType<typeof createStore>;
