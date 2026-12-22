@@ -57,7 +57,7 @@ export function parsePage(html: string, page: number): SearchPage {
   return {
     offers,
     next: page < listing.totalPages ? String(page + 1) : null,
-    areaLabel: html.match(/<title[^>]*>([^<]*)<\/title>/)?.[1]?.trim() ?? null,
+    areaLabel: listing.metaData?.location?.geoDescription ?? null,
     total: listing.totalElements ?? null,
   };
 }

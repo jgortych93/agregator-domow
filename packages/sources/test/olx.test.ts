@@ -12,6 +12,7 @@ test("OLX: parametry, działka i link do Otodom", () => {
   assert.match(first!.externalUrl!, /otodom\.pl/);
   assert.equal(page.offers[2]!.externalUrl, null);
   assert.equal(page.next, "2");
+  assert.equal(page.areaLabel, "Kraków, Małopolskie");
 });
 
 test("OLX: rozpoznawanie linków i filtry w adresie", () => {
