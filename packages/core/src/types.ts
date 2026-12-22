@@ -48,6 +48,18 @@ export interface SearchPage {
   total: number | null;
 }
 
+export type PlaceLevel = "voivodeship" | "county" | "commune" | "locality" | "district";
+
+/** Jedna pozycja z listy miejsc portalu. Jednostki nadrzędne to slugi bez polskich znaków. */
+export interface PlaceEntry {
+  ref: PlaceRef;
+  name: string;
+  level: PlaceLevel;
+  voivodeship: string | null;
+  county: string | null;
+  commune: string | null;
+}
+
 export interface Source {
   id: string;
   label: string;
@@ -59,6 +71,10 @@ export interface Source {
   search(criteria: Criteria, place: PlaceRef, page: PageToken | null, http: Http): Promise<SearchPage>;
   /** Dla portali, które zły adres przyjmują po cichu: rzuca `UnknownPlaceError`. */
   verifyPlace?(place: PlaceRef, http: Http): Promise<void>;
+  /** Wszystkie miejsca, które portal udostępnia publicznie. Bez tego zostaje wklejanie linków. */
+  listPlaces?(http: Http): Promise<PlaceEntry[]>;
+  /** Dopytuje o dane, których brakuje na liście (np. województwo). */
+  describePlace?(place: PlaceRef, http: Http): Promise<{ name: string; voivodeship: string } | null>;
 }
 
 /** Portal nie zna miejsca z adresu. */
