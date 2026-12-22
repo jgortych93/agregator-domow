@@ -29,3 +29,19 @@ test("Otodom: rozpoznawanie linków i filtry w adresie", () => {
     ["900000", "300", "PRIVATE", "SECONDARY", "2"],
   );
 });
+
+test("Otodom: miejsca z mapy strony bez powtórzeń tego samego obszaru", () => {
+  const url = (p: string) => `<loc>https://www.otodom.pl/pl/wyniki/sprzedaz/${p}</loc>`;
+  const paths = otodom.parseSitemap([
+    "dom/malopolskie/wielicki", "dom,5-pokoi/malopolskie/wielicki",
+    "mieszkanie/malopolskie/krakow", "dom/malopolskie/krakow/krakow/krakow",
+    "dom/malopolskie/krakow/krakow/krakow/swoszowice",
+    "dom/lodzkie/brzezinski/gmina-miejska--brzeziny", "dom/lodzkie/brzezinski/gmina-miejska--brzeziny/brzeziny",
+  ].map(url).join(""));
+  assert.deepEqual(otodom.placesFromPaths(paths).map((p) => [p.level, p.name, p.county]), [
+    ["county", "wielicki", "wielicki"],
+    ["locality", "krakow", "krakow"],
+    ["district", "swoszowice", "krakow"],
+    ["locality", "brzeziny", "brzezinski"],
+  ]);
+});

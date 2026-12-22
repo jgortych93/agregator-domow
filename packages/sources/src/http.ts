@@ -20,7 +20,7 @@ export function createHttp(source: Source, fetchFn: Fetch = fetch, delayMs = sou
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     try {
       const res = await fetchFn(url, {
-        headers: { "User-Agent": USER_AGENT, Accept: "text/html", "Accept-Language": "pl-PL,pl;q=0.9" },
+        headers: { "User-Agent": USER_AGENT, Accept: "text/html,application/xml;q=0.9", "Accept-Language": "pl-PL,pl;q=0.9" },
         signal: AbortSignal.timeout(30_000),
       });
       if (res.status === 403 || res.status === 429) {
