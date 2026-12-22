@@ -1,0 +1,36 @@
+import { StrictMode, useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { GroupList, GroupPage } from "./Groups.tsx";
+import { NewSearch, Results, SearchList } from "./Searches.tsx";
+import { Settings } from "./Settings.tsx";
+import "./style.css";
+
+const TABS = [["szukaj", "Szukaj"], ["wyszukiwania", "Zapisane"], ["grupy", "Grupy"], ["ustawienia", "Ustawienia"]] as const;
+
+function App() {
+  const [hash, setHash] = useState(location.hash);
+  useEffect(() => {
+    const onChange = () => { setHash(location.hash); window.scrollTo(0, 0); };
+    window.addEventListener("hashchange", onChange);
+    return () => window.removeEventListener("hashchange", onChange);
+  }, []);
+  const [, page = "szukaj", id] = hash.split("/");
+  const n = Number(id);
+
+  return (
+    <>
+      <nav>
+        <span className="brand">🏠 Agregator domów</span>
+        {TABS.map(([path, label]) => <a key={path} href={`#/${path}`} aria-current={page === path ? "page" : undefined}>{label}</a>)}
+      </nav>
+      <main>
+        {page === "wyszukiwania" ? (n ? <Results key={n} id={n} /> : <SearchList />)
+          : page === "grupy" ? (n ? <GroupPage key={n} id={n} /> : <GroupList />)
+          : page === "ustawienia" ? <Settings />
+          : <NewSearch />}
+      </main>
+    </>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
