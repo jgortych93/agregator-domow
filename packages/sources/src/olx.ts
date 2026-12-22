@@ -1,0 +1,76 @@
+import type { Criteria, RawOffer, SearchPage, Source } from "@agg/core";
+import { num, parseUrl, setParam, unreadable } from "./util.ts";
+
+const BASE = "https://www.olx.pl/nieruchomosci/domy/sprzedaz/";
+
+export function parsePlaceUrl(input: string): string | null {
+  const u = parseUrl(input, "olx.pl");
+  const m = u?.pathname.match(/^\/nieruchomosci\/domy\/sprzedaz\/(?:([a-z0-9\-_]+)\/?)?$/i);
+  if (!m) return null;
+  const dist = Number(u!.searchParams.get("search[dist]"));
+  const loc = m[1] ?? "";
+  return dist > 0 ? `${loc}?dist=${dist}` : loc;
+}
+
+export function buildUrl(c: Criteria, place: string, page: number): string {
+  const [loc, query] = place.split("?");
+  const u = new URL(loc ? `${BASE}${loc}/` : BASE);
+  setParam(u, "search[dist]", new URLSearchParams(query).get("dist"));
+  setParam(u, "search[filter_float_price:from]", c.priceMin);
+  setParam(u, "search[filter_float_price:to]", c.priceMax);
+  setParam(u, "search[filter_float_m:from]", c.areaMin);
+  setParam(u, "search[filter_float_m:to]", c.areaMax);
+  setParam(u, "search[filter_float_area:from]", c.plotMin);
+  setParam(u, "search[filter_float_area:to]", c.plotMax);
+  setParam(u, "search[filter_enum_market][0]", c.market);
+  setParam(u, "search[private_business]", c.privateOnly ? "private" : null);
+  u.searchParams.set("search[order]", "created_at:desc");
+  u.searchParams.set("page", String(page));
+  return u.toString();
+}
+
+export function parsePage(html: string, page: number): SearchPage {
+  // Stan strony to JSON zapisany jako literał napisu JavaScript.
+  const m = html.match(/window\.__PRERENDERED_STATE__\s*=\s*("(?:\\.|[^"\\])*")/);
+  const listing = m ? JSON.parse(JSON.parse(m[1]!))?.listing?.listing : null;
+  if (!Array.isArray(listing?.ads)) throw unreadable("OLX", html);
+
+  const offers: RawOffer[] = listing.ads.map((a: any): RawOffer => {
+    const param = (key: string) => a.params?.find((p: any) => p.key === key)?.normalizedValue;
+    const price = a.price?.regularPrice;
+    const market = param("market");
+    return {
+      sourceId: String(a.id),
+      url: a.url,
+      externalUrl: a.externalUrl ?? null,
+      title: a.title,
+      price: price?.currencyCode === "PLN" ? num(price.value) : null,
+      areaM2: num(param("m")),
+      plotM2: num(param("area")),
+      rooms: null,
+      market: market === "primary" || market === "secondary" ? market : null,
+      isPrivate: typeof a.isBusiness === "boolean" ? !a.isBusiness : null,
+      location: [a.location?.cityName, a.location?.districtName].filter(Boolean).join(", ") || null,
+      imageUrl: a.photos?.[0] ?? null,
+    };
+  });
+  return {
+    offers,
+    next: page < listing.totalPages ? String(page + 1) : null,
+    areaLabel: html.match(/<title[^>]*>([^<]*)<\/title>/)?.[1]?.trim() ?? null,
+    total: listing.totalElements ?? null,
+  };
+}
+
+export const olx: Source = {
+  id: "olx",
+  label: "OLX",
+  minDelayMs: 3000,
+  pageHosts: /^(www\.)?olx\.pl$/,
+  imageHosts: /(^|\.)olxcdn\.com$/,
+  parsePlaceUrl,
+  async search(criteria, place, page, http) {
+    const n = Number(page ?? 1);
+    return parsePage(await http.get(buildUrl(criteria, place, n)), n);
+  },
+};
