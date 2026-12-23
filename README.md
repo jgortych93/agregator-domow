@@ -51,3 +51,6 @@ koloruje kafelek; drugie kliknięcie go zdejmuje. Oferta ma jeden status naraz.
 
 Grupę można oglądać jako kafelki albo listę. Kolejność ofert zmienisz przeciągając je myszą, a na liście także
 strzałkami (działają też na telefonie). Pierwsza oferta daje grupie zdjęcie; nowo dodane trafiają na początek.
+
+Ofertę można też dodać, wklejając link do ogłoszenia. Aplikacja szuka potem tego domu na pozostałych portalach:
+pewne kopie (OLX wskazujący na Otodom) łączy sama, a podobne pod względem ceny i metrażu pokazuje do potwierdzenia.
