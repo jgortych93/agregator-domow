@@ -59,6 +59,7 @@ button.status[aria-pressed=true] { background: var(--status); color: #fff; }
 .card[draggable=true] { cursor: grab; }
 .card.dragging { opacity: .5; }
 .card.over { outline: 3px dashed var(--accent); outline-offset: 2px; }
+.thumb-small { flex: none; width: 96px; }
 .cover { position: relative; display: block; }
 .photo { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--line); }
 .photo.empty { display: grid; place-items: center; color: var(--muted); }

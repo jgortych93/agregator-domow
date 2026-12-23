@@ -53,3 +53,9 @@ export function useLoad<T>(url: string, pollMs = 0) {
 const money = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 0 });
 export const zl = (v: number | null) => (v == null ? "cena: brak danych" : `${money.format(v)} zł`);
 export const m2 = (v: number) => `${money.format(v)} m²`;
+
+export interface Candidate {
+  offerId: number; links: Link[]; title: string; price: number | null; areaM2: number | null;
+  plotM2: number | null; rooms: number | null; imageUrl: string | null;
+}
+export interface Elsewhere { offerId: number; merged: string[]; candidates: Candidate[]; notes: string[] }

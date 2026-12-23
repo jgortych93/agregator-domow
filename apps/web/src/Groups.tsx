@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { DragEvent } from "react";
 import { api, useLoad, zl } from "./api.ts";
 import type { Group, GroupItem, SourceInfo } from "./api.ts";
+import { AddFromLink } from "./AddFromLink.tsx";
 import { StatusPicker } from "./Status.tsx";
 import { ConfirmButton, ErrorBox, Photo } from "./ui.tsx";
 
@@ -141,7 +142,8 @@ export function GroupPage({ id }: { id: number }) {
         )}
         <ConfirmButton onConfirm={async () => { await api("DELETE", `/api/groups/${id}`); location.hash = "#/grupy"; }}>Usuń grupę</ConfirmButton>
       </div>
-      {!items.length && <p>Grupa jest pusta. Oferty dodasz z wyników wyszukiwania.</p>}
+      <AddFromLink groupId={id} sources={sources.data ?? []} onChange={group.reload} />
+      {!items.length && <p>Grupa jest pusta. Oferty dodasz z wyników wyszukiwania albo z linku.</p>}
       {items.length > 0 && (
         <div className="toolbar">
           <div className="switch" role="group" aria-label="Widok">
