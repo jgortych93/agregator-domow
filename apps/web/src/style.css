@@ -39,6 +39,14 @@ legend { padding: 0; margin-bottom: 4px; }
 .card .body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
 .card p { margin: 0; }
 .card .body > button, .card .body > .row { margin-top: auto; margin-bottom: 0; }
+/* kolor statusu: jeden wpis na status z packages/core/src/statuses.ts */
+[data-status=interested] { --status: #2563eb; }
+[data-status=waiting] { --status: #c2620a; }
+.card[data-status] { border-color: var(--status); box-shadow: 0 0 0 2px var(--status); background: color-mix(in srgb, var(--status) 18%, var(--panel)); }
+.statuses { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 6px; }
+button.status { background: var(--panel); color: var(--text); border-color: var(--status); font-size: 13px; padding: 4px 10px; border-radius: 999px; }
+button.status[aria-pressed=true] { background: var(--status); color: #fff; }
+.card .body > .statuses + button, .card .body > .statuses + .row { margin-top: 4px; }
 .cover { position: relative; display: block; }
 .photo { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--line); }
 .photo.empty { display: grid; place-items: center; color: var(--muted); }

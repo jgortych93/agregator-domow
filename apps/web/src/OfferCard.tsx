@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, m2, zl } from "./api.ts";
 import type { Group, Offer, SourceInfo } from "./api.ts";
+import { StatusPicker } from "./Status.tsx";
 import { ErrorBox, Photo } from "./ui.tsx";
 
 export function OfferCard({ offer, groups, sources, onChange }: {
@@ -25,7 +26,7 @@ export function OfferCard({ offer, groups, sources, onChange }: {
       : api("DELETE", `/api/groups/${groupId}/items/${offer.id}`));
 
   return (
-    <article className="card">
+    <article className="card" data-status={offer.status ?? undefined}>
       <a href={main.url} target="_blank" rel="noreferrer" className="cover">
         <Photo src={offer.imageUrl} alt={offer.title} />
         {offer.isNew && <span className="badge">Nowa</span>}
@@ -42,6 +43,7 @@ export function OfferCard({ offer, groups, sources, onChange }: {
         <p className="links">
           {offer.listings.map((l) => <a key={l.url} href={l.url} target="_blank" rel="noreferrer">{label(l.source)} ↗</a>)}
         </p>
+        <StatusPicker offerId={offer.id} status={offer.status} onChange={onChange} />
         <button type="button" className={offer.groupIds.length ? "" : "quiet"} aria-expanded={open} onClick={() => setOpen(!open)}>
           {offer.groupIds.length ? `W grupach: ${offer.groupIds.length}` : "Dodaj do grupy"}
         </button>

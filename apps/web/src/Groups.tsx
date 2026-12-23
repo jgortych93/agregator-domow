@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, useLoad, zl } from "./api.ts";
 import type { Group, GroupItem, SourceInfo } from "./api.ts";
+import { StatusPicker } from "./Status.tsx";
 import { ConfirmButton, ErrorBox, Photo } from "./ui.tsx";
 
 export function GroupList() {
@@ -68,7 +69,7 @@ export function GroupPage({ id }: { id: number }) {
       {!g.items.length && <p>Grupa jest pusta. Oferty dodasz z wyników wyszukiwania.</p>}
       <div className="grid">
         {g.items.map((item) => (
-          <article className="card" key={item.offerId}>
+          <article className="card" key={item.offerId} data-status={item.status ?? undefined}>
             <a href={item.links.find((l) => l.source === "otodom")?.url ?? item.links[0]?.url} target="_blank" rel="noreferrer">
               <Photo src={item.image} alt={item.title} />
             </a>
@@ -76,6 +77,7 @@ export function GroupPage({ id }: { id: number }) {
               <h3>{item.title}</h3>
               <p className="hint">{zl(item.price)} <small>(przy dodaniu)</small></p>
               <p className="links">{item.links.map((l) => <a key={l.url} href={l.url} target="_blank" rel="noreferrer">{label(l.source)} ↗</a>)}</p>
+              <StatusPicker offerId={item.offerId} status={item.status} onChange={group.reload} />
               <div className="row">
                 {others.length > 0 && (
                   <select value="" aria-label="Przenieś do grupy" onChange={async (e) => {
