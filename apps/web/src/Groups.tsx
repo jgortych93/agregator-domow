@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { DragEvent } from "react";
 import { api, useLoad, zl } from "./api.ts";
 import type { Group, GroupItem, SourceInfo } from "./api.ts";
 import { StatusPicker } from "./Status.tsx";
@@ -34,15 +35,89 @@ export function GroupList() {
   );
 }
 
+type View = "tiles" | "list";
+
 export function GroupPage({ id }: { id: number }) {
   const group = useLoad<{ id: number; name: string; items: GroupItem[] }>(`/api/groups/${id}/items`);
   const groups = useLoad<Group[]>("/api/groups");
   const sources = useLoad<SourceInfo[]>("/api/sources");
   const [renaming, setRenaming] = useState<string>();
+  const [view, setView] = useState<View>(() => (localStorage.getItem("groupView") === "list" ? "list" : "tiles"));
+  // kolejność pokazywana od razu, zanim serwer potwierdzi zapis
+  const [order, setOrder] = useState<number[]>();
+  const [dragged, setDragged] = useState<number>();
+  const [over, setOver] = useState<number>();
+  const [error, setError] = useState<string>();
   const g = group.data;
   if (!g) return <ErrorBox error={group.error} />;
   const others = groups.data?.filter((x) => x.id !== id) ?? [];
   const label = (sid: string) => sources.data?.find((x) => x.id === sid)?.label ?? sid;
+  const items = order ? order.flatMap((o) => g.items.find((i) => i.offerId === o) ?? []) : g.items;
+  const ids = items.map((i) => i.offerId);
+
+  function show(next: View) {
+    localStorage.setItem("groupView", next);
+    setView(next);
+  }
+
+  async function place(offerId: number, index: number) {
+    const next = ids.filter((o) => o !== offerId);
+    next.splice(index, 0, offerId);
+    if (next.join() === ids.join()) return;
+    setOrder(next);
+    setError(undefined);
+    try {
+      await api("PUT", `/api/groups/${id}/order`, { offerIds: next });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    await group.reload();
+    setOrder(undefined);
+  }
+
+  const dragProps = (offerId: number) => ({
+    draggable: items.length > 1,
+    onDragStart: (e: DragEvent) => {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", String(offerId));
+      setDragged(offerId);
+    },
+    onDragOver: (e: DragEvent) => {
+      if (dragged === undefined) return;
+      e.preventDefault();
+      setOver(offerId);
+    },
+    onDrop: (e: DragEvent) => {
+      e.preventDefault();
+      if (dragged !== undefined) void place(dragged, ids.indexOf(offerId));
+    },
+    onDragEnd: () => { setDragged(undefined); setOver(undefined); },
+  });
+
+  const className = (offerId: number, extra = "") =>
+    ["card", extra, dragged === offerId && "dragging", dragged !== undefined && dragged !== offerId && over === offerId && "over"]
+      .filter(Boolean).join(" ");
+  const main = (item: GroupItem) => item.links.find((l) => l.source === "otodom")?.url ?? item.links[0]?.url;
+
+  const details = (item: GroupItem) => (
+    <>
+      <p className="hint">{zl(item.price)} <small>(przy dodaniu)</small></p>
+      <p className="links">{item.links.map((l) => <a key={l.url} href={l.url} target="_blank" rel="noreferrer">{label(l.source)} ↗</a>)}</p>
+      <StatusPicker offerId={item.offerId} status={item.status} onChange={group.reload} />
+      <div className="row">
+        {others.length > 0 && (
+          <select value="" aria-label="Przenieś do grupy" onChange={async (e) => {
+            await api("POST", `/api/groups/${id}/items/${item.offerId}/move`, { toGroupId: Number(e.target.value) });
+            await group.reload();
+          }}>
+            <option value="" disabled>Przenieś do…</option>
+            {others.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+          </select>
+        )}
+        <ConfirmButton onConfirm={async () => { await api("DELETE", `/api/groups/${id}/items/${item.offerId}`); await group.reload(); }}>Usuń</ConfirmButton>
+      </div>
+    </>
+  );
 
   return (
     <>
@@ -66,34 +141,54 @@ export function GroupPage({ id }: { id: number }) {
         )}
         <ConfirmButton onConfirm={async () => { await api("DELETE", `/api/groups/${id}`); location.hash = "#/grupy"; }}>Usuń grupę</ConfirmButton>
       </div>
-      {!g.items.length && <p>Grupa jest pusta. Oferty dodasz z wyników wyszukiwania.</p>}
-      <div className="grid">
-        {g.items.map((item) => (
-          <article className="card" key={item.offerId} data-status={item.status ?? undefined}>
-            <a href={item.links.find((l) => l.source === "otodom")?.url ?? item.links[0]?.url} target="_blank" rel="noreferrer">
-              <Photo src={item.image} alt={item.title} />
-            </a>
-            <div className="body">
-              <h3>{item.title}</h3>
-              <p className="hint">{zl(item.price)} <small>(przy dodaniu)</small></p>
-              <p className="links">{item.links.map((l) => <a key={l.url} href={l.url} target="_blank" rel="noreferrer">{label(l.source)} ↗</a>)}</p>
-              <StatusPicker offerId={item.offerId} status={item.status} onChange={group.reload} />
-              <div className="row">
-                {others.length > 0 && (
-                  <select value="" aria-label="Przenieś do grupy" onChange={async (e) => {
-                    await api("POST", `/api/groups/${id}/items/${item.offerId}/move`, { toGroupId: Number(e.target.value) });
-                    await group.reload();
-                  }}>
-                    <option value="" disabled>Przenieś do…</option>
-                    {others.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-                  </select>
-                )}
-                <ConfirmButton onConfirm={async () => { await api("DELETE", `/api/groups/${id}/items/${item.offerId}`); await group.reload(); }}>Usuń</ConfirmButton>
+      {!items.length && <p>Grupa jest pusta. Oferty dodasz z wyników wyszukiwania.</p>}
+      {items.length > 0 && (
+        <div className="toolbar">
+          <div className="switch" role="group" aria-label="Widok">
+            <button type="button" className="quiet" aria-pressed={view === "tiles"} onClick={() => show("tiles")}>Kafelki</button>
+            <button type="button" className="quiet" aria-pressed={view === "list"} onClick={() => show("list")}>Lista</button>
+          </div>
+          {items.length > 1 && (
+            <span className="hint">{view === "list" ? "Przeciągnij wiersz albo użyj strzałek." : "Przeciągnij kafelek, żeby zmienić kolejność."}</span>
+          )}
+        </div>
+      )}
+      <ErrorBox error={error} />
+      {view === "tiles" ? (
+        <div className="grid">
+          {items.map((item) => (
+            <article className={className(item.offerId)} key={item.offerId} data-status={item.status ?? undefined} {...dragProps(item.offerId)}>
+              <a href={main(item)} target="_blank" rel="noreferrer">
+                <Photo src={item.image} alt={item.title} />
+              </a>
+              <div className="body">
+                <h3>{item.title}</h3>
+                {details(item)}
               </div>
-            </div>
-          </article>
-        ))}
-      </div>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <div className="rows">
+          {items.map((item, index) => (
+            <article className={className(item.offerId, "line")} key={item.offerId} data-status={item.status ?? undefined} {...dragProps(item.offerId)}>
+              <div className="order">
+                <button type="button" className="quiet" aria-label={`Wyżej: ${item.title}`} disabled={index === 0 || order !== undefined}
+                  onClick={() => void place(item.offerId, index - 1)}>↑</button>
+                <button type="button" className="quiet" aria-label={`Niżej: ${item.title}`} disabled={index === items.length - 1 || order !== undefined}
+                  onClick={() => void place(item.offerId, index + 1)}>↓</button>
+              </div>
+              <a className="thumb" href={main(item)} target="_blank" rel="noreferrer">
+                <Photo src={item.image} alt={item.title} />
+              </a>
+              <div className="body">
+                <h3><a href={main(item)} target="_blank" rel="noreferrer">{item.title}</a></h3>
+                {details(item)}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
     </>
   );
 }

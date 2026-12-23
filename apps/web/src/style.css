@@ -10,7 +10,7 @@ nav a[aria-current] { color: var(--text); border-bottom: 2px solid var(--accent)
 main { max-width: 1180px; margin: 0 auto; padding: 16px; }
 h1 { font-size: 22px; margin: 8px 0 14px; }
 h2 { font-size: 17px; margin: 0 0 8px; }
-h3 { font-size: 15px; margin: 0 0 4px; line-height: 1.3; }
+h3 { font-size: 15px; margin: 0 0 4px; line-height: 1.3; overflow-wrap: anywhere; }
 h3 a { color: inherit; text-decoration: none; }
 input, select, button { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; background: var(--panel); min-width: 0; }
 button { background: var(--accent); color: var(--accent-text); border-color: var(--accent); cursor: pointer; }
@@ -47,6 +47,18 @@ legend { padding: 0; margin-bottom: 4px; }
 button.status { background: var(--panel); color: var(--text); border-color: var(--status); font-size: 13px; padding: 4px 10px; border-radius: 999px; }
 button.status[aria-pressed=true] { background: var(--status); color: #fff; }
 .card .body > .statuses + button, .card .body > .statuses + .row { margin-top: 4px; }
+.switch { display: inline-flex; gap: 4px; }
+.switch button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.rows { display: grid; gap: 8px; }
+.card.line { flex-direction: row; }
+.line .order { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 8px; }
+.line .thumb { flex: none; width: 160px; align-self: center; }
+.line .body { min-width: 0; }
+.line .body > .statuses, .line .body > .row { margin-top: 2px; margin-bottom: 0; }
+@media (max-width: 560px) { .line .thumb { width: 84px; } .line .order { padding: 4px; } }
+.card[draggable=true] { cursor: grab; }
+.card.dragging { opacity: .5; }
+.card.over { outline: 3px dashed var(--accent); outline-offset: 2px; }
 .cover { position: relative; display: block; }
 .photo { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--line); }
 .photo.empty { display: grid; place-items: center; color: var(--muted); }
