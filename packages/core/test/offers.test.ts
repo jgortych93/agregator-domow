@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { matchOffer, mergeListings, offerKey } from "../src/index.ts";
+import { matchOffer, mergeListings, offerKey, similarity } from "../src/index.ts";
 
 const fields = { price: 900_000, areaM2: 120, plotM2: null, rooms: 4, market: null, isPrivate: null };
 
@@ -29,4 +29,13 @@ test("scalanie uzupełnia brakujące pola z kolejnego portalu", () => {
     { source: "otodom", title: "A", plotM2: null, rooms: 4 },
   ]);
   assert.deepEqual(merged, { source: "otodom", title: "A", plotM2: 500, rooms: 4 });
+});
+
+test("ta sama cena i działka pozwalają na inaczej liczony metraż", () => {
+  const house = { price: 725_000, areaM2: 91, plotM2: 800, rooms: 5 };
+  assert.notEqual(similarity(house, { ...house, areaM2: 104, rooms: null }), null);
+  assert.equal(similarity(house, { ...house, areaM2: 104, price: 740_000 }), null, "inna cena");
+  assert.equal(similarity(house, { ...house, areaM2: 104, plotM2: null, rooms: null }), null, "nic nie potwierdza");
+  assert.equal(similarity(house, { ...house, price: 900_000 }), null);
+  assert.ok(similarity(house, house)! < similarity(house, { ...house, areaM2: 93 })!);
 });

@@ -59,3 +59,22 @@ export function mergeListings<T extends { source: string }>(listings: T[]): T {
   }
   return merged as T;
 }
+
+type Comparable = Pick<OfferFields, "price" | "areaM2" | "plotM2" | "rooms">;
+
+/**
+ * Czy dwa ogłoszenia mogą dotyczyć tego samego domu; im mniejsza liczba, tym bliżej.
+ * To tylko podpowiedź do potwierdzenia: bliźniaki w jednej inwestycji wyglądają tak samo.
+ */
+export function similarity(a: Comparable, b: Comparable): number | null {
+  if (!a.price || !a.areaM2 || !b.price || !b.areaM2) return null;
+  const price = Math.abs(a.price - b.price) / a.price;
+  const area = Math.abs(a.areaM2 - b.areaM2) / a.areaM2;
+  const plot = a.plotM2 && b.plotM2 ? Math.abs(a.plotM2 - b.plotM2) / a.plotM2 : null;
+  const sameRooms = a.rooms != null && a.rooms === b.rooms;
+  // portale podają raz metraż użytkowy, raz całkowity: przy tej samej cenie i działce albo pokojach dopuszczamy więcej
+  const areaLimit = price <= 0.005 && (sameRooms || (plot != null && plot <= 0.02)) ? 0.2 : 0.05;
+  if (price > 0.05 || area > areaLimit) return null;
+  const rooms = a.rooms != null && b.rooms != null && !sameRooms ? 0.05 : 0;
+  return price + area + Math.min(plot ?? 0, 0.2) + rooms;
+}

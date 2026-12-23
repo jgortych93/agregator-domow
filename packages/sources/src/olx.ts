@@ -1,5 +1,5 @@
 import { slugify } from "@agg/core";
-import type { Criteria, PlaceEntry, RawOffer, SearchPage, Source } from "@agg/core";
+import type { Criteria, OfferPage, PlaceEntry, RawOffer, SearchPage, Source } from "@agg/core";
 import { num, parseUrl, setParam, unreadable } from "./util.ts";
 
 const BASE = "https://www.olx.pl/nieruchomosci/domy/sprzedaz/";
@@ -30,31 +30,52 @@ export function buildUrl(c: Criteria, place: string, page: number): string {
   return u.toString();
 }
 
-export function parsePage(html: string, page: number): SearchPage {
-  // Stan strony to JSON zapisany jako literał napisu JavaScript.
+/** Stan strony to JSON zapisany jako literał napisu JavaScript. */
+function state(html: string): any {
   const m = html.match(/window\.__PRERENDERED_STATE__\s*=\s*("(?:\\.|[^"\\])*")/);
-  const listing = m ? JSON.parse(JSON.parse(m[1]!))?.listing?.listing : null;
+  return m ? JSON.parse(JSON.parse(m[1]!)) : null;
+}
+
+function toOffer(a: any): RawOffer {
+  const param = (key: string) => a.params?.find((p: any) => p.key === key)?.normalizedValue;
+  const price = a.price?.regularPrice;
+  const market = param("market");
+  return {
+    sourceId: String(a.id),
+    url: a.url,
+    externalUrl: a.externalUrl || null,
+    title: a.title,
+    price: price?.currencyCode === "PLN" ? num(price.value) : null,
+    areaM2: num(param("m")),
+    plotM2: num(param("area")),
+    rooms: null,
+    market: market === "primary" || market === "secondary" ? market : null,
+    isPrivate: typeof a.isBusiness === "boolean" ? !a.isBusiness : null,
+    location: [a.location?.cityName, a.location?.districtName].filter(Boolean).join(", ") || null,
+    imageUrl: a.photos?.[0] ?? null,
+  };
+}
+
+export function parseOfferUrl(input: string): string | null {
+  const m = parseUrl(input, "olx.pl")?.pathname.match(/^\/(?:d\/)?oferta\/([A-Za-z0-9\-_]+-ID[A-Za-z0-9]+\.html)$/);
+  return m ? `https://www.olx.pl/d/oferta/${m[1]}` : null;
+}
+
+export function parseOffer(html: string, url: string): OfferPage {
+  const ad = state(html)?.ad?.ad;
+  if (!ad?.id) throw unreadable("OLX", html);
+  const { cityName, regionName } = ad.location ?? {};
+  return {
+    offer: { ...toOffer(ad), url },
+    region: cityName && regionName ? { locality: cityName, voivodeship: slugify(regionName), county: null } : null,
+  };
+}
+
+export function parsePage(html: string, page: number): SearchPage {
+  const listing = state(html)?.listing?.listing;
   if (!Array.isArray(listing?.ads)) throw unreadable("OLX", html);
 
-  const offers: RawOffer[] = listing.ads.map((a: any): RawOffer => {
-    const param = (key: string) => a.params?.find((p: any) => p.key === key)?.normalizedValue;
-    const price = a.price?.regularPrice;
-    const market = param("market");
-    return {
-      sourceId: String(a.id),
-      url: a.url,
-      externalUrl: a.externalUrl ?? null,
-      title: a.title,
-      price: price?.currencyCode === "PLN" ? num(price.value) : null,
-      areaM2: num(param("m")),
-      plotM2: num(param("area")),
-      rooms: null,
-      market: market === "primary" || market === "secondary" ? market : null,
-      isPrivate: typeof a.isBusiness === "boolean" ? !a.isBusiness : null,
-      location: [a.location?.cityName, a.location?.districtName].filter(Boolean).join(", ") || null,
-      imageUrl: a.photos?.[0] ?? null,
-    };
-  });
+  const offers: RawOffer[] = listing.ads.map(toOffer);
   return {
     offers,
     next: page < listing.totalPages ? String(page + 1) : null,
@@ -88,6 +109,10 @@ export const olx: Source = {
   pageHosts: /^(www\.)?olx\.pl$/,
   imageHosts: /(^|\.)olxcdn\.com$/,
   parsePlaceUrl,
+  parseOfferUrl,
+  async fetchOffer(url, http) {
+    return parseOffer(await http.get(url), url);
+  },
   async listPlaces(http) {
     const places = parseSitemap(await http.get("https://www.olx.pl/sitemap-locations.xml"));
     if (!places.length) throw new Error("OLX: mapa strony nie zawiera miejscowości.");

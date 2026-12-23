@@ -1,4 +1,5 @@
-import type { Criteria, Http, PlaceEntry, PlaceLevel, RawOffer, SearchPage, Source } from "@agg/core";
+import { otodomId } from "@agg/core";
+import type { Criteria, Http, OfferPage, PlaceEntry, PlaceLevel, RawOffer, SearchPage, Source } from "@agg/core";
 import { num, parseUrl, setParam, unreadable } from "./util.ts";
 
 const ORIGIN = "https://www.otodom.pl";
@@ -44,7 +45,8 @@ export function parsePage(html: string, c: Criteria): SearchPage {
     const loc = i.location?.reverseGeocoding?.locations?.at(-1)?.fullName ?? null;
     const image = i.images?.[0];
     return {
-      sourceId: String(i.id),
+      // numer promowanego ogłoszenia bywa tymczasowy (9000…), więc liczy się kod z adresu
+      sourceId: otodomId(`${ORIGIN}/pl/oferta/${i.slug}`) ?? String(i.id),
       url: `${ORIGIN}/pl/oferta/${i.slug}`,
       externalUrl: null,
       title: i.title,
@@ -115,6 +117,42 @@ async function listPlaces(http: Http): Promise<PlaceEntry[]> {
   return placesFromPaths(paths);
 }
 
+export function parseOfferUrl(input: string): string | null {
+  const m = parseUrl(input, "otodom.pl")?.pathname.match(/^\/(?:pl\/)?oferta\/([A-Za-z0-9\-_]+-ID[A-Za-z0-9]+)(?:\.html)?\/?$/);
+  return m ? `${ORIGIN}/pl/oferta/${m[1]}` : null;
+}
+
+export function parseOffer(html: string, url: string): OfferPage {
+  const m = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+  const ad = m ? JSON.parse(m[1]!)?.props?.pageProps?.ad : null;
+  if (!ad?.id) throw unreadable("Otodom", html);
+  const value = (key: string) => ad.characteristics?.find((c: any) => c.key === key)?.value;
+  const locations: any[] = ad.location?.reverseGeocoding?.locations ?? [];
+  const at = (level: string) => locations.find((l) => l.locationLevel === level);
+  const locality = at("city_or_village")?.name;
+  const voivodeship = at("voivodeship")?.id;
+  const market = value("market");
+  return {
+    offer: {
+      sourceId: otodomId(url) ?? String(ad.id),
+      url,
+      externalUrl: null,
+      title: ad.title,
+      price: num(value("price")),
+      areaM2: num(value("m")),
+      plotM2: num(value("terrain_area")) || null,
+      rooms: num(value("rooms_num")),
+      market: market === "primary" || market === "secondary" ? market : null,
+      isPrivate: ad.advertiserType ? ad.advertiserType === "private" : null,
+      location: locations.at(-1)?.fullName ?? null,
+      imageUrl: ad.images?.[0]?.large ?? ad.images?.[0]?.url ?? null,
+    },
+    region: locality && voivodeship
+      ? { locality, voivodeship, county: at("county")?.id.split("/").at(-1) ?? null }
+      : null,
+  };
+}
+
 export const otodom: Source = {
   id: "otodom",
   label: "Otodom",
@@ -123,6 +161,10 @@ export const otodom: Source = {
   imageHosts: /(^|\.)olxcdn\.com$/,
   parsePlaceUrl,
   listPlaces,
+  parseOfferUrl,
+  async fetchOffer(url, http) {
+    return parseOffer(await http.get(url), url);
+  },
   async search(criteria, place, page, http) {
     return parsePage(await http.get(buildUrl(criteria, place, Number(page ?? 1))), criteria);
   },

@@ -67,6 +67,18 @@ export interface PlaceTarget {
   county: string;
 }
 
+/** Gdzie leży dom z pojedynczego ogłoszenia. Województwo i powiat jako slugi. */
+export interface OfferRegion {
+  locality: string;
+  voivodeship: string;
+  county: string | null;
+}
+
+export interface OfferPage {
+  offer: RawOffer;
+  region: OfferRegion | null;
+}
+
 export interface Source {
   id: string;
   label: string;
@@ -75,6 +87,9 @@ export interface Source {
   pageHosts: RegExp;
   imageHosts: RegExp;
   parsePlaceUrl(url: string): PlaceRef | null;
+  /** Link do pojedynczego ogłoszenia sprowadzony do jednej postaci; `null`, gdy to coś innego. */
+  parseOfferUrl?(url: string): string | null;
+  fetchOffer?(url: string, http: Http): Promise<OfferPage>;
   search(criteria: Criteria, place: PlaceRef, page: PageToken | null, http: Http): Promise<SearchPage>;
   /** Dla portali, które zły adres przyjmują po cichu: rzuca `UnknownPlaceError`. */
   verifyPlace?(place: PlaceRef, http: Http): Promise<void>;

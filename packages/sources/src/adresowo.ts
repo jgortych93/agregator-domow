@@ -1,6 +1,6 @@
 import * as cheerio from "cheerio";
 import { slugify, UnknownPlaceError } from "@agg/core";
-import type { Http, PlaceEntry, PlaceTarget, RawOffer, SearchPage, Source } from "@agg/core";
+import type { Http, OfferPage, PlaceEntry, PlaceTarget, RawOffer, SearchPage, Source } from "@agg/core";
 import { num, parseUrl, unreadable } from "./util.ts";
 
 const ORIGIN = "https://adresowo.pl";
@@ -153,6 +153,57 @@ async function findPlace(target: PlaceTarget, http: Http) {
   return null;
 }
 
+export function parseOfferUrl(input: string): string | null {
+  const m = parseUrl(input, "adresowo.pl")?.pathname.match(/^\/o\/([A-Za-z0-9\-_]+)\/?$/);
+  // /o/id/ i /o/ajax/ portal zamyka dla automatów
+  return m && m[1] !== "id" && m[1] !== "ajax" ? `${ORIGIN}/o/${m[1]}` : null;
+}
+
+export function parseOffer(html: string, url: string): OfferPage {
+  const $ = cheerio.load(html);
+  const meta = (p: string) => clean($(`meta[property="${p}"]`).attr("content")?.replace(/&sup2;/g, "²") ?? "");
+  let price: number | null = null;
+  let street = "";
+  for (const script of $('script[type="application/ld+json"]').toArray()) {
+    try {
+      for (const node of JSON.parse($(script).text())["@graph"] ?? []) {
+        if (node["@type"] === "Offer") price = num(node.price);
+        if (node["@type"] === "Place") street = String(node.address?.streetAddress ?? "").split(",")[0]!;
+      }
+    } catch {
+      // uszkodzony blok pomijamy
+    }
+  }
+  const title = meta("og:title");
+  const description = meta("og:description");
+  const crumbs = breadcrumbs(html);
+  const code = crumbs.map((c) => c.path.slice("/domy/".length)).find((c) => VOIVODESHIP_PAGES[c]);
+  const county = crumbs.find((c) => c.path.startsWith("/domy/powiat-"))?.name.replace(/^powiat\s+/, "");
+  const locality = crumbs.at(-1);
+  if (!title || !locality || !code) throw unreadable("Adresowo", html);
+
+  const number = (text: string, pattern: RegExp) => num(text.match(pattern)?.[1]?.replace(/\s/g, "") ?? null);
+  const seller = $("body").text();
+  return {
+    offer: {
+      // strona ogłoszenia nie zna numeru z listy wyników, więc łączymy je po adresie
+      sourceId: new URL(url).pathname.slice("/o/".length),
+      url,
+      externalUrl: null,
+      title: ["Dom", locality.name, /^ul\./.test(street) ? street : ""].filter(Boolean).join(", "),
+      price,
+      areaM2: number(title, /([\d ]+(?:,\d+)?)\s*m²/),
+      plotM2: number(description, /działce o powierzchni ([\d ]+(?:,\d+)?)\s*m²/),
+      rooms: number(description, /(\d+)\s*pok/),
+      market: null,
+      isPrivate: /Ogłoszenie agenta/.test(seller) ? false : /Ogłoszenie bez po/.test(seller) ? true : null,
+      location: locality.name,
+      imageUrl: meta("og:image") || null,
+    },
+    region: { locality: locality.name, voivodeship: VOIVODESHIP_PAGES[code]!, county: county ? slugify(county) : null },
+  };
+}
+
 export const adresowo: Source = {
   id: "adresowo",
   label: "Adresowo",
@@ -161,6 +212,10 @@ export const adresowo: Source = {
   imageHosts: /(^|\.)adresowa\.pl$/,
   parsePlaceUrl,
   listPlaces,
+  parseOfferUrl,
+  async fetchOffer(url, http) {
+    return parseOffer(await http.get(url), url);
+  },
   findPlace,
   async search(_criteria, place, page, http) {
     // Filtrów w adresie nie używamy; kryteria sprawdza aplikacja.
