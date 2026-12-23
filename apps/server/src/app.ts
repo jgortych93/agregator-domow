@@ -8,6 +8,7 @@ import { createHttp } from "@agg/sources";
 import type { Fetch } from "@agg/sources";
 import type { Db } from "./db.ts";
 import { createDirectory } from "./directory.ts";
+import { createElsewhere } from "./elsewhere.ts";
 import { saveImage } from "./images.ts";
 import { createRunner } from "./runner.ts";
 import { createStore } from "./store.ts";
@@ -67,6 +68,7 @@ export function createApp(options: AppOptions) {
   const https = new Map<string, Http>(sources.map((s) => [s.id, createHttp(s, fetchFn, delayMs)]));
   const runner = createRunner(store, sources, https);
   const directory = createDirectory(store, sources, https);
+  const elsewhere = createElsewhere(store, sources, https, directory);
   // removeAdditional: false, żeby literówka w polu dawała błąd zamiast znikać po cichu
   const app = Fastify({ ajv: { customOptions: { removeAdditional: false, coerceTypes: false } } });
 
@@ -214,6 +216,19 @@ export function createApp(options: AppOptions) {
   app.get("/api/groups/:id/items", async (req) => {
     const group = must(store.group(num(req, "id")), "grupa");
     return { ...group, items: store.groupItems(group.id) };
+  });
+  app.post("/api/groups/:id/items/from-link", body({ url: { type: "string", maxLength: 2000 } }, ["url"]), async (req: any) => {
+    const group = must(store.group(num(req, "id")), "grupa");
+    const offer = must(store.offer(await elsewhere.fromLink(req.body.url)), "oferta");
+    const alreadyThere = store.isInGroup(group.id, offer.id);
+    if (!alreadyThere) store.addToGroup(group.id, offer, await saveImage(sources, imageDir, offer.id, offer.imageUrl, fetchFn));
+    return { offerId: offer.id, title: offer.title, alreadyThere };
+  });
+  app.post("/api/offers/:id/elsewhere", async (req) => must(await elsewhere.search(num(req, "id")), "oferta"));
+  app.post("/api/offers/:id/merge", body({ otherId: id }, ["otherId"]), async (req: any) => {
+    const offerId = must(store.offer(num(req, "id")), "oferta").id;
+    const other = must(store.offer(req.body.otherId), "oferta").id;
+    return { offerId: store.mergeOffers(offerId, other) };
   });
   app.post("/api/groups/:id/items", body({ offerId: id }, ["offerId"]), async (req: any) => {
     const group = must(store.group(num(req, "id")), "grupa");

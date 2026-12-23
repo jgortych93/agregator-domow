@@ -57,6 +57,36 @@ export function createStore(db: Db) {
   const topPosition = (groupId: number): number =>
     get("SELECT coalesce(min(position), 0) - 1 AS p FROM group_items WHERE group_id = ?", groupId).p;
 
+  /** Dodaje lub odświeża ogłoszenie i zwraca numer jego oferty. */
+  function upsertListing(source: string, o: RawOffer, now: number): number {
+    const known = get("SELECT offer_id, first_seen FROM listings WHERE source = ? AND source_id = ?", source, o.sourceId);
+    let offerId: number | undefined = known?.offer_id;
+    if (offerId == null) {
+      // to samo ogłoszenie pod innym identyfikatorem (np. Adresowo: lista i strona ogłoszenia)
+      const twin = get("SELECT offer_id, source_id FROM listings WHERE source = ? AND url = ?", source, o.url);
+      if (twin) {
+        offerId = twin.offer_id;
+        run("DELETE FROM listings WHERE source = ? AND source_id = ?", source, twin.source_id);
+      }
+    }
+    if (offerId == null) {
+      const key = offerKey(source, o);
+      run("INSERT OR IGNORE INTO offers (key) VALUES (?)", key);
+      offerId = get("SELECT id FROM offers WHERE key = ?", key).id as number;
+    }
+    run(
+      `INSERT INTO listings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (source, source_id) DO UPDATE SET
+         url = excluded.url, title = excluded.title, price = excluded.price,
+         area_m2 = excluded.area_m2, plot_m2 = coalesce(excluded.plot_m2, plot_m2), rooms = coalesce(excluded.rooms, rooms),
+         market = coalesce(excluded.market, market), is_private = excluded.is_private,
+         location = excluded.location, image_url = excluded.image_url, last_seen = excluded.last_seen`,
+      source, o.sourceId, offerId, o.url, o.title, o.price, o.areaM2, o.plotM2, o.rooms, o.market,
+      o.isPrivate == null ? null : Number(o.isPrivate), o.location, o.imageUrl, now, now,
+    );
+    return offerId!;
+  }
+
   // Po zamknięciu aplikacji w trakcie pobierania nic już nie jest „w toku”.
   run("UPDATE search_runs SET status = 'error', error = 'Przerwane przez zamknięcie aplikacji.' WHERE status = 'running'");
 
@@ -179,25 +209,45 @@ export function createStore(db: Db) {
       if (!get("SELECT 1 FROM searches WHERE id = ?", searchId)) return;
       transaction(db, () => {
         for (const o of offers) {
-          let offerId = get("SELECT offer_id FROM listings WHERE source = ? AND source_id = ?", source, o.sourceId)?.offer_id;
-          if (offerId == null) {
-            const key = offerKey(source, o);
-            run("INSERT OR IGNORE INTO offers (key) VALUES (?)", key);
-            offerId = get("SELECT id FROM offers WHERE key = ?", key).id;
-          }
-          run(
-            `INSERT INTO listings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT (source, source_id) DO UPDATE SET
-               url = excluded.url, title = excluded.title, price = excluded.price,
-               area_m2 = excluded.area_m2, plot_m2 = excluded.plot_m2, rooms = excluded.rooms,
-               market = coalesce(excluded.market, market), is_private = excluded.is_private,
-               location = excluded.location, image_url = excluded.image_url, last_seen = excluded.last_seen`,
-            source, o.sourceId, offerId, o.url, o.title, o.price, o.areaM2, o.plotM2, o.rooms, o.market,
-            o.isPrivate == null ? null : Number(o.isPrivate), o.location, o.imageUrl, now, now,
-          );
+          const offerId = upsertListing(source, o, now);
           run("INSERT OR IGNORE INTO search_offers (search_id, offer_id, found_at) VALUES (?, ?, ?)", searchId, offerId, now);
         }
       });
+    },
+    /** Zapisuje ogłoszenie spoza wyszukiwania i zwraca numer oferty, do której należy. */
+    saveListing(source: string, o: RawOffer): number {
+      return transaction(db, () => upsertListing(source, o, Date.now()));
+    },
+    offerIdByUrl(source: string, url: string): number | null {
+      return get("SELECT offer_id FROM listings WHERE source = ? AND url = ?", source, url)?.offer_id ?? null;
+    },
+
+    /** Łączy dwie oferty w jedną. Zostaje ta z Otodom, bo po niej rozpoznajemy kolejne kopie. */
+    mergeOffers(a: number, b: number): number {
+      if (a === b) return a;
+      const isOtodom = (id: number) => String(get("SELECT key FROM offers WHERE id = ?", id)?.key).startsWith("otodom:");
+      const [keep, drop] = !isOtodom(a) && isOtodom(b) ? [b, a] : [a, b];
+      transaction(db, () => {
+        run("UPDATE listings SET offer_id = ? WHERE offer_id = ?", keep, drop);
+        // wpis oferty z grupy (a) ma pierwszeństwo: jego miejsce, zdjęcie i nazwę zachowujemy
+        run(`DELETE FROM group_items WHERE offer_id = ? AND group_id IN (SELECT group_id FROM group_items WHERE offer_id = ?)`, b, a);
+        run("UPDATE group_items SET offer_id = ? WHERE offer_id = ?", keep, drop);
+        const status = statusOf(a) ?? statusOf(b);
+        run("DELETE FROM offer_status WHERE offer_id IN (?, ?)", a, b);
+        if (status) run("INSERT INTO offer_status VALUES (?, ?, ?)", keep, status, Date.now());
+        run("UPDATE OR IGNORE search_offers SET offer_id = ? WHERE offer_id = ?", keep, drop);
+        run("DELETE FROM search_offers WHERE offer_id = ?", drop);
+      });
+      this.refreshLinks(keep);
+      return keep;
+    },
+    /** Karty w grupach pokazują linki do wszystkich znanych ogłoszeń tego domu. */
+    refreshLinks(offerId: number) {
+      const links = [...new Map(listingsFor(offerId).map((l) => [l.url, { source: l.source, url: l.url }])).values()];
+      if (links.length) run("UPDATE group_items SET links = ? WHERE offer_id = ?", JSON.stringify(links), offerId);
+    },
+    isInGroup(groupId: number, offerId: number): boolean {
+      return get("SELECT 1 FROM group_items WHERE group_id = ? AND offer_id = ?", groupId, offerId) != null;
     },
 
     offer(offerId: number): Offer | null {

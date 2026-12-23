@@ -9,7 +9,7 @@ import { createApp } from "../src/app.ts";
 import { openDb } from "../src/db.ts";
 
 const offer = (o: Partial<RawOffer> & { sourceId: string }): RawOffer => ({
-  url: "https://www.olx.pl/d/oferta/x", externalUrl: null, title: "Dom", price: 900_000, areaM2: 120, plotM2: 400,
+  url: `https://www.olx.pl/d/oferta/x-${o.sourceId}`, externalUrl: null, title: "Dom", price: 900_000, areaM2: 120, plotM2: 400,
   rooms: 4, market: null, isPrivate: true, location: "Kraków", imageUrl: "https://img.olxcdn.com/a.jpg", ...o,
 });
 
@@ -203,5 +203,148 @@ test("starsza baza dostaje kolejność jak dotąd, od najnowszej oferty", (t) =>
   old.close();
   const db = openDb(path);
   assert.deepEqual(db.prepare("SELECT offer_id FROM group_items ORDER BY position").all().map((r) => r.offer_id), [2, 1, 3]);
+  db.close();
+});
+
+test("oferta z linku trafia do grupy, pewne kopie łączą się same, podobne po potwierdzeniu", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "agg-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const otodomUrl = "https://www.otodom.pl/pl/oferta/dom-IDaaa";
+  const region = { locality: "Grzędzice", voivodeship: "zachodniopomorskie", county: "stargardzki" };
+  const listing = (sourceId: string, url: string, extra: Partial<RawOffer> = {}) =>
+    offer({ sourceId, url, price: 700_000, areaM2: 100, ...extra });
+  const portal = (id: string, pages: Record<string, RawOffer>, found: RawOffer[]): Source => ({
+    ...fake(id, () => found),
+    parseOfferUrl: (u) => (u in pages ? u : null),
+    fetchOffer: async (u) => ({ offer: pages[u]!, region }),
+    listPlaces: async () => [{
+      ref: "grzedzice", name: "grzedzice", level: "locality",
+      voivodeship: region.voivodeship, county: region.county, commune: null,
+    }],
+  });
+  const db = openDb(join(dir, "t.db"));
+  const { app, store } = createApp({
+    db, dataDir: dir, delayMs: 0, fetchFn: image,
+    sources: [
+      portal("otodom", { [otodomUrl]: listing("1", otodomUrl) }, []),
+      portal("olx", {}, [
+        listing("2", "https://www.olx.pl/d/oferta/kopia", { externalUrl: otodomUrl }),
+        listing("3", "https://www.olx.pl/d/oferta/inny", { externalUrl: null }),
+      ]),
+      portal("adresowo", {}, [
+        listing("4", "https://adresowo.pl/o/podobny", { price: 710_000, areaM2: 99 }),
+        listing("5", "https://adresowo.pl/o/drogi", { price: 1_500_000 }),
+      ]),
+    ],
+  });
+  const call = async (method: "GET" | "POST", url: string, payload?: object) => {
+    const res = await app.inject({ method, url, payload, headers: { host: "localhost" } });
+    return { status: res.statusCode, body: res.json() };
+  };
+  const groupId = (await call("POST", "/api/groups", { name: "g" })).body.id;
+  const fromLink = (url: string) => call("POST", `/api/groups/${groupId}/items/from-link`, { url });
+  const items = async () => (await call("GET", `/api/groups/${groupId}/items`)).body.items;
+
+  assert.equal((await fromLink("https://example.com/x")).status, 400);
+  const added = (await fromLink(otodomUrl)).body;
+  assert.equal(added.alreadyThere, false);
+  assert.equal((await fromLink(otodomUrl)).body.alreadyThere, true);
+
+  const found = (await call("POST", `/api/offers/${added.offerId}/elsewhere`)).body;
+  assert.deepEqual(found.merged, ["olx"]);
+  assert.deepEqual(found.candidates.map((c: any) => c.links.map((l: any) => l.url)), [["https://adresowo.pl/o/podobny"]]);
+  assert.deepEqual((await items())[0].links.map((l: any) => l.source), ["olx", "otodom"]);
+
+  await call("POST", `/api/offers/${added.offerId}/merge`, { otherId: found.candidates[0].offerId });
+  assert.deepEqual((await items())[0].links.map((l: any) => l.source), ["adresowo", "olx", "otodom"]);
+  assert.equal((await items()).length, 1);
+  assert.equal(store.offer(added.offerId)!.listings.length, 3);
+  db.close();
+});
+
+test("łączenie ofert zachowuje grupy, status i wyniki wyszukiwania", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "agg-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const s = start(dir);
+  const searchId = s.store.addSearch("x", { placeIds: [] }, 0);
+  const a = s.store.saveListing("olx", offer({ sourceId: "a" }));
+  s.store.saveOffers(searchId, "otodom", [offer({ sourceId: "b", url: "https://www.otodom.pl/pl/oferta/dom-IDzz" })]);
+  const b = s.store.searchOffers(searchId)[0]!.id;
+  const g = s.store.addGroup("g");
+  s.store.addToGroup(g, s.store.offer(a)!, null);
+  s.store.addToGroup(g, s.store.offer(b)!, null);
+  s.store.setStatus(a, "waiting");
+
+  const kept = s.store.mergeOffers(a, b);
+  assert.equal(kept, b, "zostaje oferta z Otodom");
+  assert.equal(s.store.groupItems(g).length, 1);
+  assert.equal(s.store.groupItems(g)[0]!.status, "waiting");
+  assert.equal(s.store.groupItems(g)[0]!.links.length, 2);
+  assert.equal(s.store.searchOffers(searchId).length, 1);
+  assert.equal(s.store.offer(a), null);
+  s.db.close();
+});
+
+test("Adresowo z listy i ze strony ogłoszenia to jedno ogłoszenie", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "agg-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const s = start(dir);
+  const url = "https://adresowo.pl/o/dom-x";
+  const first = s.store.saveListing("adresowo", offer({ sourceId: "dom-x", url, plotM2: 800 }));
+  const second = s.store.saveListing("adresowo", offer({ sourceId: "123", url, plotM2: null }));
+  assert.equal(second, first);
+  assert.equal(s.store.offer(first)!.listings.length, 1);
+  s.db.close();
+});
+
+test("pomieszane ogłoszenia Otodom wracają do swoich ofert", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "agg-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, "t.db");
+  const old = openDb(path);
+  const a = "https://www.otodom.pl/pl/oferta/dom-a-IDaaa";
+  const b = "https://www.otodom.pl/pl/oferta/dom-b-IDbbb";
+  old.exec(`PRAGMA user_version = 4;
+    INSERT INTO searches (id, name, criteria, refresh_hours) VALUES (1, 's', '{"placeIds":[]}', 0);
+    INSERT INTO offers (id, key) VALUES (1, 'otodom:IDaaa'), (2, 'otodom:IDbbb');
+    INSERT INTO listings (source, source_id, offer_id, url, title, first_seen, last_seen) VALUES
+      ('otodom', '10', 1, '${a}', 'A', 1, 1), ('otodom', '9000001', 1, '${b}', 'B', 1, 5);
+    INSERT INTO search_offers (search_id, offer_id, found_at) VALUES (1, 1, 1);
+    INSERT INTO bookmark_groups VALUES (1, 'g');
+    INSERT INTO group_items (group_id, offer_id, added_at, title, links) VALUES
+      (1, 1, 1, 'B', '[{"source":"otodom","url":"${b}"}]');`);
+  old.close();
+
+  const db = openDb(path);
+  const rows = (sql: string) => db.prepare(sql).all().map((r) => Object.values(r).join(" "));
+  assert.deepEqual(rows("SELECT offer_id, source_id, title FROM listings ORDER BY offer_id"), ["1 IDaaa A", "2 IDbbb B"]);
+  assert.deepEqual(rows("SELECT offer_id FROM search_offers ORDER BY offer_id"), ["1", "2"]);
+  assert.deepEqual(rows("SELECT offer_id, title FROM group_items"), ["2 B"]);
+  db.close();
+});
+
+test("link do kopii w OLX pobiera od razu oryginał z Otodom", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "agg-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const otodomUrl = "https://www.otodom.pl/pl/oferta/dom-IDccc";
+  const olxUrl = "https://www.olx.pl/d/oferta/kopia";
+  const portal = (id: string, page: RawOffer): Source => ({
+    ...fake(id, () => []),
+    parseOfferUrl: (u) => (u === page.url ? u : null),
+    fetchOffer: async () => ({ offer: page, region: null }),
+  });
+  const db = openDb(join(dir, "t.db"));
+  const { app, store } = createApp({
+    db, dataDir: dir, delayMs: 0, fetchFn: image,
+    sources: [
+      portal("otodom", offer({ sourceId: "IDccc", url: otodomUrl })),
+      portal("olx", offer({ sourceId: "7", url: olxUrl, externalUrl: otodomUrl })),
+    ],
+  });
+  const post = async (url: string, payload: object) =>
+    (await app.inject({ method: "POST", url, payload, headers: { host: "localhost" } })).json();
+  const groupId = (await post("/api/groups", { name: "g" })).id;
+  const added = await post(`/api/groups/${groupId}/items/from-link`, { url: olxUrl });
+  assert.deepEqual(store.offer(added.offerId)!.listings.map((l) => l.source), ["olx", "otodom"]);
   db.close();
 });

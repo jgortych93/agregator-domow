@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { otodomId } from "@agg/core";
 
 const SCHEMA = `
 CREATE TABLE places (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
@@ -74,8 +75,49 @@ UPDATE group_items SET position = (
 );
 `;
 
+/**
+ * Otodom podawał promowane ogłoszenia pod numerami, które później dostawał inny dom, przez co
+ * oferty się mieszały. Od tej wersji tożsamością ogłoszenia jest kod z jego adresu.
+ */
+function fixOtodomIds(db: DatabaseSync) {
+  const all = (sql: string, ...args: any[]) => db.prepare(sql).all(...args) as any[];
+  const run = (sql: string, ...args: any[]) => db.prepare(sql).run(...args);
+  const seen = new Set<string>();
+  // od najświeższego: z dwóch wpisów tego samego ogłoszenia zostaje nowszy
+  for (const row of all("SELECT source_id, offer_id, url FROM listings WHERE source = 'otodom' ORDER BY last_seen DESC")) {
+    const code = otodomId(row.url);
+    if (!code) continue;
+    if (seen.has(code)) {
+      run("DELETE FROM listings WHERE source = 'otodom' AND source_id = ?", row.source_id);
+      continue;
+    }
+    seen.add(code);
+    run("INSERT OR IGNORE INTO offers (key) VALUES (?)", `otodom:${code}`);
+    const offerId = all("SELECT id FROM offers WHERE key = ?", `otodom:${code}`)[0].id;
+    run("UPDATE listings SET offer_id = ?, source_id = ? WHERE source = 'otodom' AND source_id = ?", offerId, code, row.source_id);
+    run(`INSERT OR IGNORE INTO search_offers (search_id, offer_id, found_at, seen)
+         SELECT search_id, ?, found_at, seen FROM search_offers WHERE offer_id = ?`, offerId, row.offer_id);
+  }
+  run("DELETE FROM search_offers WHERE offer_id NOT IN (SELECT offer_id FROM listings)");
+
+  // karta w grupie ma wskazywać ofertę z tym domem, który na niej widać
+  for (const item of all("SELECT group_id, offer_id, title, links FROM group_items")) {
+    const found = (JSON.parse(item.links) as { url: string }[])
+      .flatMap((l) => all("SELECT offer_id, title FROM listings WHERE url = ?", l.url));
+    const right = found.find((l) => l.title === item.title) ?? found[0];
+    if (!right) continue;
+    if (right.offer_id !== item.offer_id) {
+      run("UPDATE OR IGNORE group_items SET offer_id = ? WHERE group_id = ? AND offer_id = ?", right.offer_id, item.group_id, item.offer_id);
+      run("DELETE FROM group_items WHERE group_id = ? AND offer_id = ?", item.group_id, item.offer_id);
+    }
+    const links = [...new Map(all("SELECT source, url FROM listings WHERE offer_id = ? ORDER BY source", right.offer_id)
+      .map((l) => [l.url, { source: l.source, url: l.url }])).values()];
+    run("UPDATE group_items SET links = ? WHERE group_id = ? AND offer_id = ?", JSON.stringify(links), item.group_id, right.offer_id);
+  }
+}
+
 /** Kolejne wersje schematu dopisujemy na końcu tej listy. */
-const MIGRATIONS = [SCHEMA, PLACE_INDEX, OFFER_STATUS, GROUP_ORDER];
+const MIGRATIONS = [SCHEMA, PLACE_INDEX, OFFER_STATUS, GROUP_ORDER, fixOtodomIds];
 
 export type Db = DatabaseSync;
 
@@ -85,7 +127,9 @@ export function openDb(path: string): Db {
   const version = Number(db.prepare("PRAGMA user_version").get()!.user_version);
   for (let v = version; v < MIGRATIONS.length; v++) {
     transaction(db, () => {
-      db.exec(MIGRATIONS[v]!);
+      const step = MIGRATIONS[v]!;
+      if (typeof step === "string") db.exec(step);
+      else step(db);
       db.exec(`PRAGMA user_version = ${v + 1}`);
     });
   }
