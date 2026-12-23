@@ -24,6 +24,7 @@ export interface Offer extends Omit<Listing, "source" | "url"> {
   isNew: boolean;
   foundAt: number;
   groupIds: number[];
+  status: string | null;
 }
 
 const toListing = (r: any): Listing => ({
@@ -48,6 +49,9 @@ export function createStore(db: Db) {
   function listingsFor(offerId: number): Listing[] {
     return all("SELECT * FROM listings WHERE offer_id = ? ORDER BY source, source_id", offerId).map(toListing);
   }
+
+  const statusOf = (offerId: number): string | null =>
+    get("SELECT status FROM offer_status WHERE offer_id = ?", offerId)?.status ?? null;
 
   // Po zamknięciu aplikacji w trakcie pobierania nic już nie jest „w toku”.
   run("UPDATE search_runs SET status = 'error', error = 'Przerwane przez zamknięcie aplikacji.' WHERE status = 'running'");
@@ -205,6 +209,7 @@ export function createStore(db: Db) {
         isNew: false,
         foundAt: 0,
         groupIds: all("SELECT group_id FROM group_items WHERE offer_id = ?", offerId).map((r) => r.group_id),
+        status: statusOf(offerId),
       };
     },
 
@@ -221,6 +226,11 @@ export function createStore(db: Db) {
         result.push({ ...offer, missing: match.missing, isNew: row.seen === 0, foundAt: row.found_at });
       }
       return result;
+    },
+
+    setStatus(offerId: number, status: string | null) {
+      if (status == null) run("DELETE FROM offer_status WHERE offer_id = ?", offerId);
+      else run("INSERT OR REPLACE INTO offer_status VALUES (?, ?, ?)", offerId, status, Date.now());
     },
 
     // --- grupy ---
@@ -249,6 +259,7 @@ export function createStore(db: Db) {
         image: r.image_file ? `/api/images/${r.image_file}` : (r.image_url as string | null),
         price: r.price as number | null,
         links: JSON.parse(r.links) as { source: string; url: string }[],
+        status: statusOf(r.offer_id),
         addedAt: r.added_at as number,
       }));
     },

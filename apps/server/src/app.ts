@@ -2,7 +2,7 @@ import { createReadStream, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
-import { UnknownPlaceError } from "@agg/core";
+import { STATUSES, UnknownPlaceError } from "@agg/core";
 import type { Criteria, Http, Source } from "@agg/core";
 import { createHttp } from "@agg/sources";
 import type { Fetch } from "@agg/sources";
@@ -188,6 +188,15 @@ export function createApp(options: AppOptions) {
   });
   app.post("/api/searches/:id/seen", async (req) => {
     store.markSeen(num(req, "id"));
+    return {};
+  });
+
+  // --- statusy ofert ---
+  const statusSchema = { enum: [...STATUSES.map((s) => s.id), null] };
+  app.put("/api/offers/:id/status", body({ status: statusSchema }, ["status"]), async (req: any) => {
+    const offerId = num(req, "id");
+    must(store.offer(offerId), "oferta");
+    store.setStatus(offerId, req.body.status);
     return {};
   });
 

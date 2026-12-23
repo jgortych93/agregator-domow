@@ -131,3 +131,31 @@ test("to samo ogłoszenie pod dwoma identyfikatorami ma jeden link", (t) => {
   assert.equal(only!.listings.length, 1);
   s.db.close();
 });
+
+test("status oferty widać w wynikach i w grupie, a zdjęcie usuwa go z obu", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "agg-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  let s = start(dir);
+  const searchId = s.store.addSearch("x", { placeIds: [] }, 0);
+  s.store.saveOffers(searchId, "olx", [offer({ sourceId: "9" })]);
+  const [only] = s.store.searchOffers(searchId);
+  assert.equal(only!.status, null);
+  const groupId = (await s.call("POST", "/api/groups", { name: "g" })).body.id;
+  await s.call("POST", `/api/groups/${groupId}/items`, { offerId: only!.id });
+
+  const url = `/api/offers/${only!.id}/status`;
+  assert.equal((await s.call("PUT", url, { status: "waiting" })).status, 200);
+  s.db.close();
+  s = start(dir);
+  const read = async () => [
+    (await s.call("GET", `/api/searches/${searchId}/offers`)).body[0].status,
+    (await s.call("GET", `/api/groups/${groupId}/items`)).body.items[0].status,
+  ];
+  assert.deepEqual(await read(), ["waiting", "waiting"]);
+
+  assert.equal((await s.call("PUT", url, { status: "inny" })).status, 400);
+  assert.equal((await s.call("PUT", "/api/offers/999/status", { status: "waiting" })).status, 404);
+  await s.call("PUT", url, { status: null });
+  assert.deepEqual(await read(), [null, null]);
+  s.db.close();
+});

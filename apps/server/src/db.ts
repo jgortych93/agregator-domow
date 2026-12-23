@@ -57,8 +57,16 @@ CREATE INDEX place_index_key ON place_index(key);
 CREATE TABLE place_index_state (source TEXT PRIMARY KEY, updated_at INTEGER NOT NULL);
 `;
 
+/** Status należy do oferty, więc widać go w wynikach i w grupach. */
+const OFFER_STATUS = `
+CREATE TABLE offer_status (
+  offer_id INTEGER PRIMARY KEY REFERENCES offers(id),
+  status TEXT NOT NULL, set_at INTEGER NOT NULL
+);
+`;
+
 /** Kolejne wersje schematu dopisujemy na końcu tej listy. */
-const MIGRATIONS = [SCHEMA, PLACE_INDEX];
+const MIGRATIONS = [SCHEMA, PLACE_INDEX, OFFER_STATUS];
 
 export type Db = DatabaseSync;
 
