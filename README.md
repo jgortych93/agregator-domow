@@ -41,3 +41,8 @@ Nowy portal to nowy plik w `packages/sources/src/` i wpis w `packages/sources/sr
 
 Narzędzie jest do prywatnego użytku. Regulaminy portali ograniczają automatyczne pobieranie i dalsze udostępnianie
 ofert (Adresowo zakazuje botów wprost). Aplikacja pyta rzadko, przy odmowie się zatrzymuje i nie obchodzi blokad.
+
+## Statusy ofert
+
+Na kafelku oferty (w wynikach i w grupie) są przyciski „Interesuje mnie” i „Czekam na odpowiedź”. Wybrany status
+koloruje kafelek; drugie kliknięcie go zdejmuje. Oferta ma jeden status naraz.
