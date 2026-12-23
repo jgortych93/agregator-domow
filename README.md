@@ -46,3 +46,8 @@ ofert (Adresowo zakazuje botów wprost). Aplikacja pyta rzadko, przy odmowie si�
 
 Na kafelku oferty (w wynikach i w grupie) są przyciski „Interesuje mnie” i „Czekam na odpowiedź”. Wybrany status
 koloruje kafelek; drugie kliknięcie go zdejmuje. Oferta ma jeden status naraz.
+
+## Grupy
+
+Grupę można oglądać jako kafelki albo listę. Kolejność ofert zmienisz przeciągając je myszą, a na liście także
+strzałkami (działają też na telefonie). Pierwsza oferta daje grupie zdjęcie; nowo dodane trafiają na początek.
