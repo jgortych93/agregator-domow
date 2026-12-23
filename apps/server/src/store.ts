@@ -53,6 +53,10 @@ export function createStore(db: Db) {
   const statusOf = (offerId: number): string | null =>
     get("SELECT status FROM offer_status WHERE offer_id = ?", offerId)?.status ?? null;
 
+  /** Nowa pozycja w grupie trafia na początek. */
+  const topPosition = (groupId: number): number =>
+    get("SELECT coalesce(min(position), 0) - 1 AS p FROM group_items WHERE group_id = ?", groupId).p;
+
   // Po zamknięciu aplikacji w trakcie pobierania nic już nie jest „w toku”.
   run("UPDATE search_runs SET status = 'error', error = 'Przerwane przez zamknięcie aplikacji.' WHERE status = 'running'");
 
@@ -253,7 +257,7 @@ export function createStore(db: Db) {
       run("DELETE FROM bookmark_groups WHERE id = ?", id);
     },
     groupItems(groupId: number) {
-      return all("SELECT * FROM group_items WHERE group_id = ? ORDER BY added_at DESC, offer_id DESC", groupId).map((r) => ({
+      return all("SELECT * FROM group_items WHERE group_id = ? ORDER BY position, added_at DESC, offer_id DESC", groupId).map((r) => ({
         offerId: r.offer_id as number,
         title: r.title as string,
         image: r.image_file ? `/api/images/${r.image_file}` : (r.image_url as string | null),
@@ -265,9 +269,10 @@ export function createStore(db: Db) {
     },
     addToGroup(groupId: number, offer: Offer, imageFile: string | null) {
       run(
-        "INSERT OR IGNORE INTO group_items VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        `INSERT OR IGNORE INTO group_items (group_id, offer_id, added_at, title, image_url, image_file, price, links, position)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         groupId, offer.id, Date.now(), offer.title, offer.imageUrl, imageFile, offer.price,
-        JSON.stringify(offer.listings.map((l) => ({ source: l.source, url: l.url }))),
+        JSON.stringify(offer.listings.map((l) => ({ source: l.source, url: l.url }))), topPosition(groupId),
       );
     },
     removeFromGroup(groupId: number, offerId: number) {
@@ -277,13 +282,25 @@ export function createStore(db: Db) {
       if (fromId === toId) return;
       transaction(db, () => {
         run(
-          `INSERT OR IGNORE INTO group_items
-           SELECT ?, offer_id, added_at, title, image_url, image_file, price, links
+          `INSERT OR IGNORE INTO group_items (group_id, offer_id, added_at, title, image_url, image_file, price, links, position)
+           SELECT ?, offer_id, added_at, title, image_url, image_file, price, links, ?
            FROM group_items WHERE group_id = ? AND offer_id = ?`,
-          toId, fromId, offerId,
+          toId, topPosition(toId), fromId, offerId,
         );
         run("DELETE FROM group_items WHERE group_id = ? AND offer_id = ?", fromId, offerId);
       });
+    },
+
+    /** Zapisuje kolejność; `false`, gdy lista nie odpowiada zawartości grupy. */
+    reorderGroup(groupId: number, offerIds: number[]): boolean {
+      const current = new Set(all("SELECT offer_id FROM group_items WHERE group_id = ?", groupId).map((r) => r.offer_id));
+      if (offerIds.length !== current.size || new Set(offerIds).size !== current.size || !offerIds.every((o) => current.has(o))) {
+        return false;
+      }
+      transaction(db, () => {
+        offerIds.forEach((offerId, i) => run("UPDATE group_items SET position = ? WHERE group_id = ? AND offer_id = ?", i, groupId, offerId));
+      });
+      return true;
     },
 
     // --- portale ---

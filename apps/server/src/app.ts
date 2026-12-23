@@ -222,6 +222,11 @@ export function createApp(options: AppOptions) {
     store.addToGroup(group.id, offer, file);
     return { imageSaved: file != null };
   });
+  app.put("/api/groups/:id/order", body({ offerIds: { type: "array", items: id, maxItems: 5000 } }, ["offerIds"]), async (req: any) => {
+    const group = must(store.group(num(req, "id")), "grupa");
+    if (!store.reorderGroup(group.id, req.body.offerIds)) throw new HttpError(409, "Zawartość grupy się zmieniła. Odśwież stronę.");
+    return {};
+  });
   app.delete("/api/groups/:id/items/:offerId", async (req) => {
     store.removeFromGroup(num(req, "id"), num(req, "offerId"));
     return {};

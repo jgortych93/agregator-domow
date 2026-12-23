@@ -159,3 +159,49 @@ test("status oferty widać w wynikach i w grupie, a zdjęcie usuwa go z obu", as
   assert.deepEqual(await read(), [null, null]);
   s.db.close();
 });
+
+test("kolejność w grupie: nowe na początku, własny układ zostaje", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "agg-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  let s = start(dir);
+  const searchId = s.store.addSearch("x", { placeIds: [] }, 0);
+  s.store.saveOffers(searchId, "olx", ["a", "b", "c"].map((sourceId) => offer({ sourceId })));
+  const [a, b, c] = s.store.searchOffers(searchId).map((o) => o.id) as [number, number, number];
+  const groupId = (await s.call("POST", "/api/groups", { name: "g" })).body.id;
+  const add = (offerId: number) => s.call("POST", `/api/groups/${groupId}/items`, { offerId });
+  const read = async (g = groupId) => (await s.call("GET", `/api/groups/${g}/items`)).body.items.map((i: any) => i.offerId);
+  await add(a);
+  await add(b);
+  assert.deepEqual(await read(), [b, a]);
+
+  const url = `/api/groups/${groupId}/order`;
+  assert.equal((await s.call("PUT", url, { offerIds: [a, b] })).status, 200);
+  assert.equal((await s.call("PUT", url, { offerIds: [a] })).status, 409);
+  assert.equal((await s.call("PUT", url, { offerIds: [a, a] })).status, 409);
+  await add(c);
+  s.db.close();
+  s = start(dir);
+  assert.deepEqual(await read(), [c, a, b]);
+
+  const other = (await s.call("POST", "/api/groups", { name: "h" })).body.id;
+  await s.call("POST", `/api/groups/${other}/items`, { offerId: b });
+  await s.call("POST", `/api/groups/${groupId}/items/${c}/move`, { toGroupId: other });
+  assert.deepEqual([await read(), await read(other)], [[a, b], [c, b]]);
+  s.db.close();
+});
+
+test("starsza baza dostaje kolejność jak dotąd, od najnowszej oferty", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "agg-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, "t.db");
+  const old = openDb(path);
+  old.exec(`ALTER TABLE group_items DROP COLUMN position; PRAGMA user_version = 3;
+    INSERT INTO bookmark_groups VALUES (1, 'g');
+    INSERT INTO offers (id, key) VALUES (1, 'a'), (2, 'b'), (3, 'c');
+    INSERT INTO group_items (group_id, offer_id, added_at, title, links) VALUES
+      (1, 1, 200, 'x', '[]'), (1, 2, 300, 'y', '[]'), (1, 3, 100, 'z', '[]');`);
+  old.close();
+  const db = openDb(path);
+  assert.deepEqual(db.prepare("SELECT offer_id FROM group_items ORDER BY position").all().map((r) => r.offer_id), [2, 1, 3]);
+  db.close();
+});

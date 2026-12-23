@@ -65,8 +65,17 @@ CREATE TABLE offer_status (
 );
 `;
 
+/** Własna kolejność ofert w grupie; na start taka jak dotąd, od najnowszej. */
+const GROUP_ORDER = `
+ALTER TABLE group_items ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+UPDATE group_items SET position = (
+  SELECT count(*) FROM group_items g WHERE g.group_id = group_items.group_id
+  AND (g.added_at > group_items.added_at OR (g.added_at = group_items.added_at AND g.offer_id > group_items.offer_id))
+);
+`;
+
 /** Kolejne wersje schematu dopisujemy na końcu tej listy. */
-const MIGRATIONS = [SCHEMA, PLACE_INDEX, OFFER_STATUS];
+const MIGRATIONS = [SCHEMA, PLACE_INDEX, OFFER_STATUS, GROUP_ORDER];
 
 export type Db = DatabaseSync;
 
