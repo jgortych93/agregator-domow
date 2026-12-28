@@ -47,6 +47,11 @@ ofert (Adresowo zakazuje botów wprost). Aplikacja pyta rzadko, przy odmowie si�
 Na kafelku oferty (w wynikach i w grupie) są przyciski „Interesuje mnie” i „Czekam na odpowiedź”. Wybrany status
 koloruje kafelek; drugie kliknięcie go zdejmuje. Oferta ma jeden status naraz.
 
+## Notatki
+
+Przyciskiem „+ Notatka” na kafelku dopiszesz krótki komentarz (do 200 znaków), widoczny w wynikach i w grupach.
+Kliknięcie w tekst otwiera edycję: Enter zapisuje, Shift+Enter robi nowy wiersz, Esc anuluje, a pusta notatka znika.
+
 ## Grupy
 
 Grupę można oglądać jako kafelki albo listę. Kolejność ofert zmienisz przeciągając je myszą, a na liście także
