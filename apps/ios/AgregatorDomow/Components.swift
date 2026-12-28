@@ -1,0 +1,85 @@
+import SwiftUI
+
+let portalNames = ["otodom": "Otodom", "olx": "OLX", "adresowo": "Adresowo"]
+func portalName(_ id: String) -> String { portalNames[id] ?? id }
+
+private func number(_ value: Double) -> String {
+    value.formatted(.number.precision(.fractionLength(0...2)).locale(Locale(identifier: "pl_PL")))
+}
+
+func money(_ value: Double?) -> String {
+    value.map { "\(number($0)) zł" } ?? "cena: brak danych"
+}
+
+func facts(_ offer: Offer) -> String {
+    [offer.areaM2.map { "dom \(number($0)) m²" }, offer.plotM2.map { "działka \(number($0)) m²" },
+     offer.rooms.map { "pokoje: \(number($0))" }].compactMap { $0 }.joined(separator: " · ")
+}
+
+extension OfferStatus {
+    var color: Color {
+        switch self {
+        case .interested: Color(red: 0x25 / 255, green: 0x63 / 255, blue: 0xeb / 255)
+        case .waiting: Color(red: 0xc2 / 255, green: 0x62 / 255, blue: 0x0a / 255)
+        }
+    }
+}
+
+struct Photo: View {
+    let path: String?
+
+    var body: some View {
+        AsyncImage(url: path.flatMap { API.current.url($0) }) { image in
+            image.resizable().scaledToFill()
+        } placeholder: {
+            Image(systemName: "house").foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct Thumbnail: View {
+    let path: String?
+
+    var body: some View {
+        Photo(path: path)
+            .frame(width: 92, height: 72)
+            .background(.quaternary)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+struct OfferRow: View {
+    let offer: Offer
+
+    var body: some View {
+        let status = offer.status.flatMap(OfferStatus.init)
+        HStack(alignment: .top, spacing: 10) {
+            Thumbnail(path: offer.image)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(offer.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                HStack {
+                    Text(money(offer.price)).font(.subheadline)
+                    if offer.isNew { Text("nowa").font(.caption.bold()).foregroundStyle(.green) }
+                }
+                Text(facts(offer)).font(.caption).foregroundStyle(.secondary)
+                if let status { Text(status.label).font(.caption.bold()).foregroundStyle(status.color) }
+                if let note = offer.note { Text(note).font(.caption).italic() }
+            }
+        }
+        .listRowBackground(status.map { $0.color.opacity(0.15) })
+    }
+}
+
+struct ErrorText: View {
+    let message: String?
+
+    var body: some View {
+        if let message { Text(message).font(.callout).foregroundStyle(.red) }
+    }
+}
+
+/// Komunikat błędu do pokazania; przerwane pobieranie (np. po zamknięciu ekranu) to nie błąd.
+func explain(_ error: Error) -> String? {
+    if error is CancellationError || (error as? URLError)?.code == .cancelled { return nil }
+    return error.localizedDescription
+}
