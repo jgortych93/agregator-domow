@@ -1,3 +1,4 @@
+import * as cheerio from "cheerio";
 import { BlockedError } from "@agg/core";
 
 /** "1 749 000", "12269,98" → liczba; pusty lub nieliczbowy tekst → null. */
@@ -29,4 +30,14 @@ export function unreadable(portal: string, body: string): Error {
 
 export function setParam(u: URL, name: string, value: unknown): void {
   if (value !== null && value !== undefined && value !== "") u.searchParams.set(name, String(value));
+}
+
+/** Opis ogłoszenia z HTML na sam tekst z zachowanymi akapitami. */
+export function plainText(html: unknown): string | null {
+  if (typeof html !== "string") return null;
+  const lines = html.replace(/<br\b[^>]*>(\r?\n)?/gi, "\n").replace(/<\/(p|li|div|h\d)>/gi, "$&\n").replace(/<li\b[^>]*>/gi, "$&• ");
+  const $ = cheerio.load(lines, null, false);
+  $("script, style").remove();
+  const text = $.root().text().replace(/[ \t\r\u00a0]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  return text || null;
 }

@@ -1,6 +1,6 @@
 import { slugify } from "@agg/core";
 import type { Criteria, OfferPage, PlaceEntry, RawOffer, SearchPage, Source } from "@agg/core";
-import { num, parseUrl, setParam, unreadable } from "./util.ts";
+import { num, parseUrl, plainText, setParam, unreadable } from "./util.ts";
 
 const BASE = "https://www.olx.pl/nieruchomosci/domy/sprzedaz/";
 
@@ -68,6 +68,7 @@ export function parseOffer(html: string, url: string): OfferPage {
   return {
     offer: { ...toOffer(ad), url },
     region: cityName && regionName ? { locality: cityName, voivodeship: slugify(regionName), county: null } : null,
+    description: plainText(ad.description),
   };
 }
 

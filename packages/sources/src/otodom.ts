@@ -1,6 +1,6 @@
 import { otodomId } from "@agg/core";
 import type { Criteria, Http, OfferPage, PlaceEntry, PlaceLevel, RawOffer, SearchPage, Source } from "@agg/core";
-import { num, parseUrl, setParam, unreadable } from "./util.ts";
+import { num, parseUrl, plainText, setParam, unreadable } from "./util.ts";
 
 const ORIGIN = "https://www.otodom.pl";
 const ROOMS: Record<string, number> = {
@@ -150,6 +150,7 @@ export function parseOffer(html: string, url: string): OfferPage {
     region: locality && voivodeship
       ? { locality, voivodeship, county: at("county")?.id.split("/").at(-1) ?? null }
       : null,
+    description: plainText(ad.description),
   };
 }
 

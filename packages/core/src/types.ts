@@ -77,6 +77,8 @@ export interface OfferRegion {
 export interface OfferPage {
   offer: RawOffer;
   region: OfferRegion | null;
+  /** Opis ze strony ogłoszenia, sam tekst. */
+  description?: string | null;
 }
 
 export interface Source {
