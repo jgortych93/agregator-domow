@@ -5,6 +5,22 @@
 Lokalna aplikacja do przeszukiwania ofert domów na sprzedaż w Otodom, OLX i Adresowo, z własnymi grupami ofert.
 Projekt i decyzje: [PROJEKT.md](PROJEKT.md).
 
+## Jak to wygląda
+
+Dane i obrazki na zrzutach są przykładowe.
+
+Wyniki wyszukiwania: oferty z trzech portali, ten sam dom na jednym kafelku, statusy i notatki.
+
+![Wyniki wyszukiwania z kafelkami ofert](docs/screeny/wyniki.png)
+
+Grupa ofert: własna kolejność i dodawanie ogłoszenia z linku.
+
+![Grupa „Do obejrzenia”](docs/screeny/grupa.png)
+
+Formularz wyszukiwania:
+
+![Formularz z kryteriami wyszukiwania](docs/screeny/szukaj.png)
+
 ## Uruchomienie
 
 ```bash
