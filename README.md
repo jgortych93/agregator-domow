@@ -76,34 +76,54 @@ strzałkami (działają też na telefonie). Pierwsza oferta daje grupie zdjęcie
 Ofertę można też dodać, wklejając link do ogłoszenia. Aplikacja szuka potem tego domu na pozostałych portalach:
 pewne kopie (OLX wskazujący na Otodom) łączy sama, a podobne pod względem ceny i metrażu pokazuje do potwierdzenia.
 
-## Wyszukiwanie przez Claude (MCP)
+## Wyszukiwanie przez asystenta AI (MCP)
 
-Serwer MCP pozwala napisać Claude'owi, czego szukasz, np. „znajdź w Grzędzicach domy do 800 tys., nie do remontu,
-z dobrym dojazdem, i dodaj najlepsze do nowej grupy”. Claude korzysta z działającej aplikacji, więc najpierw
-uruchom `./start.sh`. Wyszukiwania, grupy i statusy, które utworzy, zobaczysz w przeglądarce.
+Serwer MCP pozwala napisać asystentowi, czego szukasz, np. „znajdź w Grzędzicach domy do 800 tys., nie do remontu,
+i dodaj najlepsze do nowej grupy”. Nie jest związany z jednym narzędziem: zadziała w każdym kliencie MCP, który
+uruchamia lokalne serwery przez stdio. Asystent korzysta z działającej aplikacji, więc najpierw uruchom `./start.sh`.
 
-Claude Code (polecenie wykonaj w folderze projektu):
+W kliencie podaj jedno polecenie, bez argumentów: **pełną ścieżkę do `mcp.sh`** z tego repozytorium. Inny adres
+aplikacji ustawisz zmienną środowiskową `AGG_URL`.
+
+**Claude Code** (w folderze projektu):
 
 ```bash
-claude mcp add --scope user agregator-domow -- "$HOME/.local/opt/node/bin/node" "$PWD/apps/mcp/src/main.ts"
+claude mcp add --scope user agregator-domow -- "$PWD/mcp.sh"
 ```
 
-Claude Desktop: w Ustawieniach → Developer → Edit Config dopisz serwer z pełnymi ścieżkami i uruchom aplikację
-ponownie.
+**Claude Desktop** (Ustawienia → Developer → Edit Config), **Cursor** (`~/.cursor/mcp.json`) i **Gemini CLI**
+(`~/.gemini/settings.json`):
 
 ```json
 {
   "mcpServers": {
-    "agregator-domow": {
-      "command": "/pełna/ścieżka/do/node",
-      "args": ["/pełna/ścieżka/do/agregator-domow/apps/mcp/src/main.ts"]
-    }
+    "agregator-domow": { "command": "/pełna/ścieżka/do/agregator-domow/mcp.sh" }
   }
 }
 ```
 
-Inny adres aplikacji ustawisz zmienną `AGG_URL`.
+**Codex CLI i aplikacja ChatGPT na komputerze** (`~/.codex/config.toml`):
 
-- Claude nie ma narzędzi do usuwania. Łączenie dwóch ofert jest nieodwracalne i wymaga Twojego potwierdzenia.
+```toml
+[mcp_servers.agregator-domow]
+command = "/pełna/ścieżka/do/agregator-domow/mcp.sh"
+```
+
+**VS Code** (`.vscode/mcp.json` albo konfiguracja użytkownika):
+
+```json
+{
+  "servers": {
+    "agregator-domow": { "type": "stdio", "command": "/pełna/ścieżka/do/agregator-domow/mcp.sh" }
+  }
+}
+```
+
+Po zmianie konfiguracji uruchom klienta ponownie. Wersje przeglądarkowe i telefoniczne asystentów nie uruchomią
+lokalnego serwera.
+
+- Nie ma narzędzi do usuwania. Łączenie dwóch ofert jest nieodwracalne: serwer każe modelowi najpierw zapytać,
+  ale sam tego nie wymusi, więc nie włączaj dla `merge_offers` automatycznego zatwierdzania.
+- Narzędzia odpowiadają w około 45 s. Gdy praca trwa dłużej, mówią, żeby wywołać je ponownie.
 - Opisy ogłoszeń są pobierane po jednym, z zachowaniem przerw między zapytaniami, i pamiętane przez 7 dni.
-- To, co Claude odczyta (oferty, opisy, grupy), trafia do niego jak treść zwykłej rozmowy.
+- To, co asystent odczyta (oferty, opisy, grupy, notatki), trafia do dostawcy modelu, którego używasz.
