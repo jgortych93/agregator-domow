@@ -3,6 +3,7 @@ import type { DragEvent } from "react";
 import { api, useLoad, zl } from "./api.ts";
 import type { Group, GroupItem, SourceInfo } from "./api.ts";
 import { AddFromLink } from "./AddFromLink.tsx";
+import { Note } from "./Note.tsx";
 import { StatusPicker } from "./Status.tsx";
 import { ConfirmButton, ErrorBox, Photo } from "./ui.tsx";
 
@@ -48,6 +49,8 @@ export function GroupPage({ id }: { id: number }) {
   const [order, setOrder] = useState<number[]>();
   const [dragged, setDragged] = useState<number>();
   const [over, setOver] = useState<number>();
+  // otwarte edytory notatek: w tym czasie kafelków nie przeciągamy
+  const [editing, setEditing] = useState(0);
   const [error, setError] = useState<string>();
   const g = group.data;
   if (!g) return <ErrorBox error={group.error} />;
@@ -77,7 +80,7 @@ export function GroupPage({ id }: { id: number }) {
   }
 
   const dragProps = (offerId: number) => ({
-    draggable: items.length > 1,
+    draggable: items.length > 1 && editing === 0,
     onDragStart: (e: DragEvent) => {
       e.dataTransfer.effectAllowed = "move";
       e.dataTransfer.setData("text/plain", String(offerId));
@@ -104,6 +107,8 @@ export function GroupPage({ id }: { id: number }) {
     <>
       <p className="hint">{zl(item.price)} <small>(przy dodaniu)</small></p>
       <p className="links">{item.links.map((l) => <a key={l.url} href={l.url} target="_blank" rel="noreferrer">{label(l.source)} ↗</a>)}</p>
+      <Note offerId={item.offerId} note={item.note} onChange={group.reload}
+        onEditing={(on) => setEditing((n) => n + (on ? 1 : -1))} />
       <StatusPicker offerId={item.offerId} status={item.status} onChange={group.reload} />
       <div className="row">
         {others.length > 0 && (

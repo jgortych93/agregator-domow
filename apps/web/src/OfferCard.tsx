@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, m2, zl } from "./api.ts";
 import type { Group, Offer, SourceInfo } from "./api.ts";
+import { Note } from "./Note.tsx";
 import { StatusPicker } from "./Status.tsx";
 import { ErrorBox, Photo } from "./ui.tsx";
 
@@ -43,6 +44,7 @@ export function OfferCard({ offer, groups, sources, onChange }: {
         <p className="links">
           {offer.listings.map((l) => <a key={l.url} href={l.url} target="_blank" rel="noreferrer">{label(l.source)} ↗</a>)}
         </p>
+        <Note offerId={offer.id} note={offer.note} onChange={onChange} />
         <StatusPicker offerId={offer.id} status={offer.status} onChange={onChange} />
         <button type="button" className={offer.groupIds.length ? "" : "quiet"} aria-expanded={open} onClick={() => setOpen(!open)}>
           {offer.groupIds.length ? `W grupach: ${offer.groupIds.length}` : "Dodaj do grupy"}

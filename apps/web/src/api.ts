@@ -13,10 +13,10 @@ export interface Offer {
   id: number; title: string; imageUrl: string | null; price: number | null; areaM2: number | null;
   plotM2: number | null; rooms: number | null; location: string | null;
   listings: (Link & { price: number | null })[]; missing: string[]; isNew: boolean; foundAt: number; groupIds: number[];
-  status: string | null;
+  status: string | null; note: string | null;
 }
 export interface Group { id: number; name: string; count: number; cover: string | null }
-export interface GroupItem { offerId: number; title: string; image: string | null; price: number | null; links: Link[]; status: string | null }
+export interface GroupItem { offerId: number; title: string; image: string | null; price: number | null; links: Link[]; status: string | null; note: string | null }
 
 export async function api<T = unknown>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
