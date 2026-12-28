@@ -121,8 +121,16 @@ const DESCRIPTIONS = `
 CREATE TABLE descriptions (url TEXT PRIMARY KEY, text TEXT NOT NULL, fetched_at INTEGER NOT NULL);
 `;
 
+/** Własna notatka użytkownika o ofercie; jak status, widoczna w wynikach i w grupach. */
+const NOTES = `
+CREATE TABLE offer_notes (
+  offer_id INTEGER PRIMARY KEY REFERENCES offers(id),
+  note TEXT NOT NULL
+);
+`;
+
 /** Kolejne wersje schematu dopisujemy na końcu tej listy. */
-const MIGRATIONS = [SCHEMA, PLACE_INDEX, OFFER_STATUS, GROUP_ORDER, fixOtodomIds, DESCRIPTIONS];
+const MIGRATIONS = [SCHEMA, PLACE_INDEX, OFFER_STATUS, GROUP_ORDER, fixOtodomIds, DESCRIPTIONS, NOTES];
 
 export type Db = DatabaseSync;
 

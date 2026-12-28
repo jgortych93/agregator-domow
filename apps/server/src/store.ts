@@ -25,6 +25,7 @@ export interface Offer extends Omit<Listing, "source" | "url"> {
   foundAt: number;
   groupIds: number[];
   status: string | null;
+  note: string | null;
 }
 
 const toListing = (r: any): Listing => ({
@@ -52,6 +53,9 @@ export function createStore(db: Db) {
 
   const statusOf = (offerId: number): string | null =>
     get("SELECT status FROM offer_status WHERE offer_id = ?", offerId)?.status ?? null;
+
+  const noteOf = (offerId: number): string | null =>
+    get("SELECT note FROM offer_notes WHERE offer_id = ?", offerId)?.note ?? null;
 
   /** Nowa pozycja w grupie trafia na początek. */
   const topPosition = (groupId: number): number =>
@@ -235,6 +239,10 @@ export function createStore(db: Db) {
         const status = statusOf(a) ?? statusOf(b);
         run("DELETE FROM offer_status WHERE offer_id IN (?, ?)", a, b);
         if (status) run("INSERT INTO offer_status VALUES (?, ?, ?)", keep, status, Date.now());
+        // żadnej notatki użytkownika nie gubimy
+        const note = [...new Set([noteOf(a), noteOf(b)].filter(Boolean))].join("\n");
+        run("DELETE FROM offer_notes WHERE offer_id IN (?, ?)", a, b);
+        if (note) run("INSERT INTO offer_notes VALUES (?, ?)", keep, note);
         run("UPDATE OR IGNORE search_offers SET offer_id = ? WHERE offer_id = ?", keep, drop);
         run("DELETE FROM search_offers WHERE offer_id = ?", drop);
       });
@@ -264,6 +272,7 @@ export function createStore(db: Db) {
         foundAt: 0,
         groupIds: all("SELECT group_id FROM group_items WHERE offer_id = ?", offerId).map((r) => r.group_id),
         status: statusOf(offerId),
+        note: noteOf(offerId),
       };
     },
 
@@ -285,6 +294,11 @@ export function createStore(db: Db) {
     setStatus(offerId: number, status: string | null) {
       if (status == null) run("DELETE FROM offer_status WHERE offer_id = ?", offerId);
       else run("INSERT OR REPLACE INTO offer_status VALUES (?, ?, ?)", offerId, status, Date.now());
+    },
+
+    setNote(offerId: number, note: string) {
+      if (!note) run("DELETE FROM offer_notes WHERE offer_id = ?", offerId);
+      else run("INSERT OR REPLACE INTO offer_notes VALUES (?, ?)", offerId, note);
     },
 
     // --- opisy ---
@@ -322,6 +336,7 @@ export function createStore(db: Db) {
         price: r.price as number | null,
         links: JSON.parse(r.links) as { source: string; url: string }[],
         status: statusOf(r.offer_id),
+        note: noteOf(r.offer_id),
         addedAt: r.added_at as number,
       }));
     },

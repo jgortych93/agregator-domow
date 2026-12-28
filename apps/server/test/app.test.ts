@@ -195,7 +195,7 @@ test("starsza baza dostaje kolejność jak dotąd, od najnowszej oferty", (t) =>
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, "t.db");
   const old = openDb(path);
-  old.exec(`DROP TABLE descriptions; ALTER TABLE group_items DROP COLUMN position; PRAGMA user_version = 3;
+  old.exec(`DROP TABLE descriptions; DROP TABLE offer_notes; ALTER TABLE group_items DROP COLUMN position; PRAGMA user_version = 3;
     INSERT INTO bookmark_groups VALUES (1, 'g');
     INSERT INTO offers (id, key) VALUES (1, 'a'), (2, 'b'), (3, 'c');
     INSERT INTO group_items (group_id, offer_id, added_at, title, links) VALUES
@@ -304,7 +304,7 @@ test("pomieszane ogłoszenia Otodom wracają do swoich ofert", (t) => {
   const old = openDb(path);
   const a = "https://www.otodom.pl/pl/oferta/dom-a-IDaaa";
   const b = "https://www.otodom.pl/pl/oferta/dom-b-IDbbb";
-  old.exec(`DROP TABLE descriptions; PRAGMA user_version = 4;
+  old.exec(`DROP TABLE descriptions; DROP TABLE offer_notes; PRAGMA user_version = 4;
     INSERT INTO searches (id, name, criteria, refresh_hours) VALUES (1, 's', '{"placeIds":[]}', 0);
     INSERT INTO offers (id, key) VALUES (1, 'otodom:IDaaa'), (2, 'otodom:IDbbb');
     INSERT INTO listings (source, source_id, offer_id, url, title, first_seen, last_seen) VALUES
@@ -380,4 +380,30 @@ test("opis oferty pobierany raz, z pierwszego ogłoszenia, które się uda", asy
   assert.equal((await details()).description, "Cicha okolica");
   assert.deepEqual(asked, ["otodom", "olx"], "drugie pytanie bierze opis z bazy");
   db.close();
+});
+
+test("notatka o ofercie: w wynikach i w grupie, pusta ją usuwa, łączenie jej nie gubi", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "agg-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const s = start(dir);
+  const a = s.store.saveListing("olx", offer({ sourceId: "a" }));
+  const b = s.store.saveListing("olx", offer({ sourceId: "b" }));
+  const groupId = (await s.call("POST", "/api/groups", { name: "g" })).body.id;
+  await s.call("POST", `/api/groups/${groupId}/items`, { offerId: a });
+  const inGroup = async () => (await s.call("GET", `/api/groups/${groupId}/items`)).body.items[0].note;
+  const put = (id: number, note: string) => s.call("PUT", `/api/offers/${id}/note`, { note });
+
+  assert.equal((await put(a, "  ok, ale za drogi  ")).status, 200);
+  assert.equal(await inGroup(), "ok, ale za drogi");
+  assert.equal(s.store.offer(a)!.note, "ok, ale za drogi");
+  assert.equal((await put(a, "x".repeat(201))).status, 400);
+  assert.equal((await put(999, "x")).status, 404);
+
+  await put(b, "prąd do ogrzewania");
+  s.store.mergeOffers(a, b);
+  assert.equal(await inGroup(), "ok, ale za drogi\nprąd do ogrzewania");
+
+  await put(a, "   ");
+  assert.equal(await inGroup(), null);
+  s.db.close();
 });

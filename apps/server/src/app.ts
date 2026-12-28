@@ -193,12 +193,20 @@ export function createApp(options: AppOptions) {
     return {};
   });
 
-  // --- statusy ofert ---
+  // --- statusy i notatki ofert ---
   const statusSchema = { enum: [...STATUSES.map((s) => s.id), null] };
   app.put("/api/offers/:id/status", body({ status: statusSchema }, ["status"]), async (req: any) => {
     const offerId = num(req, "id");
     must(store.offer(offerId), "oferta");
     store.setStatus(offerId, req.body.status);
+    return {};
+  });
+
+  // pusta notatka ją usuwa
+  app.put("/api/offers/:id/note", body({ note: { type: "string", maxLength: 200 } }, ["note"]), async (req: any) => {
+    const offerId = num(req, "id");
+    must(store.offer(offerId), "oferta");
+    store.setNote(offerId, req.body.note.trim());
     return {};
   });
 
