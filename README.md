@@ -127,3 +127,19 @@ lokalnego serwera.
 - Narzędzia odpowiadają w około 45 s. Gdy praca trwa dłużej, mówią, żeby wywołać je ponownie.
 - Opisy ogłoszeń są pobierane po jednym, z zachowaniem przerw między zapytaniami, i pamiętane przez 7 dni.
 - To, co asystent odczyta (oferty, opisy, grupy, notatki), trafia do dostawcy modelu, którego używasz.
+
+## Aplikacja na iOS
+
+Natywna aplikacja (SwiftUI, iOS 18 i nowszy) w `apps/ios`. Sama niczego nie pobiera z portali: łączy się z działającą
+aplikacją serwera, więc najpierw uruchom `./start.sh`.
+
+Potrzebny jest Xcode. Otwórz `apps/ios/AgregatorDomow.xcodeproj`, wybierz symulator iPhone'a i naciśnij ▶.
+W symulatorze domyślny adres serwera `http://127.0.0.1:8787` działa od razu.
+
+W aplikacji są: wyszukiwania i ich wyniki, nowe wyszukiwanie z zapisanych miejsc, statusy, notatki, opisy ogłoszeń,
+grupy z kolejnością i dodawaniem z linku. Dodawanie miejsc, ustawienia portali oraz usuwanie grup i wyszukiwań
+zostają w przeglądarce.
+
+**Na prawdziwym telefonie jeszcze nie zadziała:** serwer przyjmuje tylko połączenia z tego samego komputera i nie ma
+logowania. Trzeba to zmienić razem z wyborem miejsca, w którym serwer będzie działał.
+
