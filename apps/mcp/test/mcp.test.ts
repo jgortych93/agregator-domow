@@ -1,14 +1,19 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import type { RawOffer, Source } from "@agg/core";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { createApp } from "../../server/src/app.ts";
 import { openDb } from "../../server/src/db.ts";
 import { httpApi } from "../src/api.ts";
+import type { Api } from "../src/api.ts";
 import { createMcpServer } from "../src/server.ts";
 
 const region = { locality: "Grzędzice", voivodeship: "zachodniopomorskie", county: "stargardzki" };
@@ -28,9 +33,9 @@ const source: Source = {
   }],
 };
 
-async function connect(api: ReturnType<typeof httpApi>) {
+async function connect(api: Api, waitMs?: number) {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-  await createMcpServer(api).connect(serverSide);
+  await createMcpServer(api, waitMs).connect(serverSide);
   const client = new Client({ name: "test", version: "1" });
   await client.connect(clientSide);
   const call = async (name: string, args: Record<string, unknown> = {}) => {
@@ -81,6 +86,45 @@ test("MCP: od nazwy miejscowości do oferty z opisem w grupie", async (t) => {
 
   const bad = await call("search_results", { searchId: 999 });
   assert.ok(bad.error && /Nie ma takiego zasobu/.test(bad.text));
+});
+
+test("MCP: proste schematy, które przyjmie każdy klient", async (t) => {
+  const { client } = await connect(httpApi("http://127.0.0.1:1"));
+  t.after(() => client.close());
+  const schemas = JSON.stringify((await client.listTools()).tools.map((tool) => tool.inputSchema));
+  assert.doesNotMatch(schemas, /anyOf|oneOf|allOf|\$ref|propertyNames|"null"/);
+});
+
+test("MCP: wolna aplikacja nie przekracza limitu czasu klienta", async (t) => {
+  const slow: Api = async (_method, path) => {
+    if (path.endsWith("/details") && path.includes("/1/")) return { url: "u", description: "d", notes: [] } as any;
+    if (path.endsWith("/from-link")) return { offerId: 1, title: "Dom", alreadyThere: false } as any;
+    return new Promise(() => {});
+  };
+  const { client, call } = await connect(slow, 50);
+  t.after(() => client.close());
+  const details = (await call("offer_details", { offerIds: [1, 2, 3] })).data;
+  assert.deepEqual([details.offers.length, details.pending], [1, [2, 3]]);
+  assert.equal((await call("find_places", { query: "Kraków" })).data.pending, true);
+  const linked = (await call("add_link_to_group", { groupId: 1, url: "x" })).data;
+  assert.deepEqual([linked.offerId, linked.pending], [1, true]);
+});
+
+// klienci mówią różnymi wersjami protokołu, a uruchamiają serwer skryptem z dowolnego katalogu
+test("MCP: mcp.sh po stdio odpowiada starszym i nowszym klientom", async () => {
+  for (const version of ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"]) {
+    const server = spawn(fileURLToPath(new URL("../../../mcp.sh", import.meta.url)), [], { cwd: tmpdir() });
+    const lines = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
+    const send = (message: object) => server.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+    const reply = async () => JSON.parse((await lines.next()).value!).result;
+    send({ id: 1, method: "initialize", params: { protocolVersion: version, capabilities: {}, clientInfo: { name: "t", version: "1" } } });
+    assert.equal((await reply()).protocolVersion, version);
+    send({ method: "notifications/initialized" });
+    send({ id: 2, method: "tools/list" });
+    assert.ok((await reply()).tools.length >= 10);
+    server.stdin.end();
+    await once(server, "exit");
+  }
 });
 
 test("MCP: czytelny komunikat, gdy aplikacja nie działa", async (t) => {
