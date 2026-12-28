@@ -54,3 +54,35 @@ strzałkami (działają też na telefonie). Pierwsza oferta daje grupie zdjęcie
 
 Ofertę można też dodać, wklejając link do ogłoszenia. Aplikacja szuka potem tego domu na pozostałych portalach:
 pewne kopie (OLX wskazujący na Otodom) łączy sama, a podobne pod względem ceny i metrażu pokazuje do potwierdzenia.
+
+## Wyszukiwanie przez Claude (MCP)
+
+Serwer MCP pozwala napisać Claude'owi, czego szukasz, np. „znajdź w Grzędzicach domy do 800 tys., nie do remontu,
+z dobrym dojazdem, i dodaj najlepsze do nowej grupy”. Claude korzysta z działającej aplikacji, więc najpierw
+uruchom `./start.sh`. Wyszukiwania, grupy i statusy, które utworzy, zobaczysz w przeglądarce.
+
+Claude Code (polecenie wykonaj w folderze projektu):
+
+```bash
+claude mcp add --scope user agregator-domow -- "$HOME/.local/opt/node/bin/node" "$PWD/apps/mcp/src/main.ts"
+```
+
+Claude Desktop: w Ustawieniach → Developer → Edit Config dopisz serwer z pełnymi ścieżkami i uruchom aplikację
+ponownie.
+
+```json
+{
+  "mcpServers": {
+    "agregator-domow": {
+      "command": "/pełna/ścieżka/do/node",
+      "args": ["/pełna/ścieżka/do/agregator-domow/apps/mcp/src/main.ts"]
+    }
+  }
+}
+```
+
+Inny adres aplikacji ustawisz zmienną `AGG_URL`.
+
+- Claude nie ma narzędzi do usuwania. Łączenie dwóch ofert jest nieodwracalne i wymaga Twojego potwierdzenia.
+- Opisy ogłoszeń są pobierane po jednym, z zachowaniem przerw między zapytaniami, i pamiętane przez 7 dni.
+- To, co Claude odczyta (oferty, opisy, grupy), trafia do niego jak treść zwykłej rozmowy.
