@@ -8,6 +8,10 @@ import type { Store } from "./store.ts";
 const MAX_PAGES = 3;
 /** Ile podobnych ogłoszeń z jednego portalu pokazać do potwierdzenia. */
 const MAX_CANDIDATES = 3;
+/** Po takim czasie pobieramy opis od nowa. */
+const DESCRIPTION_AGE_MS = 7 * 24 * 3600_000;
+/** Z którego portalu brać opis, gdy dom jest na kilku. */
+const DESCRIPTION_ORDER = ["otodom", "olx", "adresowo"];
 
 export class LinkError extends Error {
   statusCode = 400;
@@ -33,6 +37,15 @@ export interface ElsewhereResult {
   notes: string[];
 }
 
+export interface Details {
+  offerId: number;
+  /** Adres ogłoszenia, z którego pochodzi opis. */
+  url: string | null;
+  description: string | null;
+  fetchedAt: number | null;
+  notes: string[];
+}
+
 export function createElsewhere(
   store: Store, sources: Source[], https: Map<string, Http>, directory: ReturnType<typeof createDirectory>,
 ) {
@@ -53,7 +66,12 @@ export function createElsewhere(
     }
   }
 
-  const page = (source: Source, url: string) => guarded(source, () => source.fetchOffer!(url, https.get(source.id)!));
+  /** Pobiera stronę ogłoszenia; przy okazji zapamiętuje opis. */
+  async function page(source: Source, url: string) {
+    const full = await guarded(source, () => source.fetchOffer!(url, https.get(source.id)!));
+    if (full.description) store.saveDescription(url, full.description);
+    return full;
+  }
 
   function identify(link: string): { source: Source; url: string } | null {
     for (const source of sources) {
@@ -91,6 +109,41 @@ export function createElsewhere(
       }
       await followOriginal(offer);
       return store.saveListing(found.source.id, offer);
+    },
+
+    /** Opis domu z jednego z jego ogłoszeń; zapamiętany nie wymaga zapytania do portalu. */
+    async details(offerId: number): Promise<Details | null> {
+      const offer = store.offer(offerId);
+      if (!offer) return null;
+      const rank = (source: string) => DESCRIPTION_ORDER.indexOf(source) >>> 0;
+      const listings = [...offer.listings].sort((a, b) => rank(a.source) - rank(b.source));
+      const saved = listings
+        .flatMap((l) => {
+          const d = store.description(l.url);
+          return d ? [{ url: l.url, description: d.text, fetchedAt: d.fetchedAt }] : [];
+        })
+        .sort((a, b) => b.fetchedAt - a.fetchedAt)[0];
+      if (saved && Date.now() - saved.fetchedAt < DESCRIPTION_AGE_MS) return { offerId, ...saved, notes: [] };
+
+      const notes: string[] = [];
+      for (const listing of listings) {
+        const source = sources.find((s) => s.id === listing.source);
+        if (!source?.fetchOffer) continue;
+        const reason = usable(source);
+        if (reason) {
+          notes.push(reason);
+          continue;
+        }
+        try {
+          const { description } = await page(source, listing.url);
+          if (description) return { offerId, url: listing.url, description, fetchedAt: Date.now(), notes };
+          notes.push(`${source.label}: ogłoszenie nie ma opisu.`);
+        } catch (e) {
+          notes.push((e as Error).message);
+        }
+      }
+      // ogłoszenie mogło zniknąć: starszy opis jest lepszy niż żaden
+      return saved ? { offerId, ...saved, notes } : { offerId, url: null, description: null, fetchedAt: null, notes };
     },
 
     /** Szuka tego samego domu na portalach, których oferta jeszcze nie ma. */

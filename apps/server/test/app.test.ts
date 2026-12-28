@@ -195,7 +195,7 @@ test("starsza baza dostaje kolejność jak dotąd, od najnowszej oferty", (t) =>
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, "t.db");
   const old = openDb(path);
-  old.exec(`ALTER TABLE group_items DROP COLUMN position; PRAGMA user_version = 3;
+  old.exec(`DROP TABLE descriptions; ALTER TABLE group_items DROP COLUMN position; PRAGMA user_version = 3;
     INSERT INTO bookmark_groups VALUES (1, 'g');
     INSERT INTO offers (id, key) VALUES (1, 'a'), (2, 'b'), (3, 'c');
     INSERT INTO group_items (group_id, offer_id, added_at, title, links) VALUES
@@ -304,7 +304,7 @@ test("pomieszane ogłoszenia Otodom wracają do swoich ofert", (t) => {
   const old = openDb(path);
   const a = "https://www.otodom.pl/pl/oferta/dom-a-IDaaa";
   const b = "https://www.otodom.pl/pl/oferta/dom-b-IDbbb";
-  old.exec(`PRAGMA user_version = 4;
+  old.exec(`DROP TABLE descriptions; PRAGMA user_version = 4;
     INSERT INTO searches (id, name, criteria, refresh_hours) VALUES (1, 's', '{"placeIds":[]}', 0);
     INSERT INTO offers (id, key) VALUES (1, 'otodom:IDaaa'), (2, 'otodom:IDbbb');
     INSERT INTO listings (source, source_id, offer_id, url, title, first_seen, last_seen) VALUES
@@ -346,5 +346,38 @@ test("link do kopii w OLX pobiera od razu oryginał z Otodom", async (t) => {
   const groupId = (await post("/api/groups", { name: "g" })).id;
   const added = await post(`/api/groups/${groupId}/items/from-link`, { url: olxUrl });
   assert.deepEqual(store.offer(added.offerId)!.listings.map((l) => l.source), ["olx", "otodom"]);
+  db.close();
+});
+
+test("opis oferty pobierany raz, z pierwszego ogłoszenia, które się uda", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "agg-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const otodomUrl = "https://www.otodom.pl/pl/oferta/dom-IDddd";
+  const olxUrl = "https://www.olx.pl/d/oferta/opis";
+  const asked: string[] = [];
+  const portal = (id: string, fetchOffer: Source["fetchOffer"]): Source => ({ ...fake(id, () => []), fetchOffer });
+  const db = openDb(join(dir, "t.db"));
+  const { app, store } = createApp({
+    db, dataDir: dir, delayMs: 0, fetchFn: image,
+    sources: [
+      portal("olx", async (url) => {
+        asked.push("olx");
+        return { offer: offer({ sourceId: "8", url }), region: null, description: "Cicha okolica" };
+      }),
+      portal("otodom", async () => {
+        asked.push("otodom");
+        throw new Error("otodom: HTTP 410.");
+      }),
+    ],
+  });
+  const offerId = store.saveListing("otodom", offer({ sourceId: "IDddd", url: otodomUrl }));
+  store.saveListing("olx", offer({ sourceId: "8", url: olxUrl, externalUrl: otodomUrl }));
+  const details = async () =>
+    (await app.inject({ method: "POST", url: `/api/offers/${offerId}/details`, headers: { host: "localhost" } })).json();
+
+  const first = await details();
+  assert.deepEqual([first.description, first.url, first.notes], ["Cicha okolica", olxUrl, ["otodom: HTTP 410."]]);
+  assert.equal((await details()).description, "Cicha okolica");
+  assert.deepEqual(asked, ["otodom", "olx"], "drugie pytanie bierze opis z bazy");
   db.close();
 });

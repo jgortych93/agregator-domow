@@ -287,6 +287,14 @@ export function createStore(db: Db) {
       else run("INSERT OR REPLACE INTO offer_status VALUES (?, ?, ?)", offerId, status, Date.now());
     },
 
+    // --- opisy ---
+    description(url: string): { text: string; fetchedAt: number } | null {
+      return get("SELECT text, fetched_at AS fetchedAt FROM descriptions WHERE url = ?", url) ?? null;
+    },
+    saveDescription(url: string, text: string) {
+      run("INSERT OR REPLACE INTO descriptions VALUES (?, ?, ?)", url, text, Date.now());
+    },
+
     // --- grupy ---
     groups() {
       return all("SELECT * FROM bookmark_groups ORDER BY name COLLATE NOCASE").map((g) => {

@@ -224,6 +224,8 @@ export function createApp(options: AppOptions) {
     if (!alreadyThere) store.addToGroup(group.id, offer, await saveImage(sources, imageDir, offer.id, offer.imageUrl, fetchFn));
     return { offerId: offer.id, title: offer.title, alreadyThere };
   });
+  // POST, bo brakujący opis pobieramy z portalu
+  app.post("/api/offers/:id/details", async (req) => must(await elsewhere.details(num(req, "id")), "oferta"));
   app.post("/api/offers/:id/elsewhere", async (req) => must(await elsewhere.search(num(req, "id")), "oferta"));
   app.post("/api/offers/:id/merge", body({ otherId: id }, ["otherId"]), async (req: any) => {
     const offerId = must(store.offer(num(req, "id")), "oferta").id;

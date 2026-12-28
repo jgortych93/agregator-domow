@@ -116,8 +116,13 @@ function fixOtodomIds(db: DatabaseSync) {
   }
 }
 
+/** Opisy ze stron ogłoszeń. Po adresie, bo identyfikator ogłoszenia bywa różny na liście i na stronie. */
+const DESCRIPTIONS = `
+CREATE TABLE descriptions (url TEXT PRIMARY KEY, text TEXT NOT NULL, fetched_at INTEGER NOT NULL);
+`;
+
 /** Kolejne wersje schematu dopisujemy na końcu tej listy. */
-const MIGRATIONS = [SCHEMA, PLACE_INDEX, OFFER_STATUS, GROUP_ORDER, fixOtodomIds];
+const MIGRATIONS = [SCHEMA, PLACE_INDEX, OFFER_STATUS, GROUP_ORDER, fixOtodomIds, DESCRIPTIONS];
 
 export type Db = DatabaseSync;
 
