@@ -1,0 +1,14 @@
+{
+  "name": "@agg/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0"
+  },
+  "dependencies": {
+    "@agg/core": "*",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "zod": "^4.6.7"
+  }
+}
