@@ -56,7 +56,7 @@ export function AddFromLink({ groupId, sources, onChange }: {
     <div className="panel">
       <form className="row" onSubmit={(e) => { e.preventDefault(); if (url.trim() && !step) void submit(); }}>
         <input className="grow" type="url" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Link do ogłoszenia"
-          placeholder="Wklej link do ogłoszenia z Otodom, OLX lub Adresowo" />
+          placeholder="Wklej link do ogłoszenia z Otodom, OLX, Gratki lub Adresowo" />
         <button disabled={!url.trim() || step !== undefined}>Dodaj z linku</button>
       </form>
       {message && <p>{message}</p>}

@@ -5,6 +5,7 @@ import { ErrorBox } from "./ui.tsx";
 const PORTALS = [
   { id: "otodom", label: "Otodom", home: "https://www.otodom.pl/", example: "https://www.otodom.pl/pl/wyniki/sprzedaz/dom/malopolskie/wielicki" },
   { id: "olx", label: "OLX", home: "https://www.olx.pl/nieruchomosci/domy/sprzedaz/", example: "https://www.olx.pl/nieruchomosci/domy/sprzedaz/wieliczka/" },
+  { id: "gratka", label: "Gratka", home: "https://gratka.pl/nieruchomosci/domy", example: "https://gratka.pl/nieruchomosci/domy/stargard" },
   { id: "adresowo", label: "Adresowo", home: "https://adresowo.pl/domy/", example: "https://adresowo.pl/domy/krakow/" },
 ];
 

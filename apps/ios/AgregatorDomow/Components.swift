@@ -1,6 +1,6 @@
 import SwiftUI
 
-let portalNames = ["otodom": "Otodom", "olx": "OLX", "adresowo": "Adresowo"]
+let portalNames = ["otodom": "Otodom", "olx": "OLX", "gratka": "Gratka", "adresowo": "Adresowo"]
 func portalName(_ id: String) -> String { portalNames[id] ?? id }
 
 private func number(_ value: Double) -> String {

@@ -21,7 +21,7 @@ async function within<T>(ms: number, work: Promise<T>): Promise<T | typeof LATE>
   }
 }
 
-const INSTRUCTIONS = `Agregator domów na sprzedaż (Otodom, OLX, Adresowo) działający na komputerze użytkownika.
+const INSTRUCTIONS = `Agregator domów na sprzedaż (Otodom, OLX, Gratka, Adresowo) działający na komputerze użytkownika.
 - Zacznij od overview: są tam zapisane miejsca, wyszukiwania i grupy.
 - Miejsce weź z overview albo znajdź przez find_places i dodaj przez add_place.
 - Wymagania liczbowe (cena, metraż, działka, pokoje) podaj w create_search. Gdy pasuje istniejące wyszukiwanie, użyj run_search zamiast tworzyć nowe.
@@ -277,7 +277,7 @@ export function createMcpServer(api: Api, waitMs = WAIT_MS): McpServer {
     "add_link_to_group",
     {
       description:
-        "Dodaje do grupy ogłoszenie z linku (Otodom, OLX, Adresowo) i szuka tego domu na pozostałych portalach. " +
+        "Dodaje do grupy ogłoszenie z linku (Otodom, OLX, Gratka, Adresowo) i szuka tego domu na pozostałych portalach. " +
         `candidates to tylko podobne ogłoszenia: pokaż je użytkownikowi. ${ON_REQUEST}`,
       inputSchema: z.object({ groupId: id, url: z.string().max(2000) }),
       annotations: writes,

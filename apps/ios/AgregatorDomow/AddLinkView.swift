@@ -14,7 +14,7 @@ struct AddLinkView: View {
     var body: some View {
         Form {
             Section {
-                TextField("Link z Otodom, OLX lub Adresowo", text: $link)
+                TextField("Link z Otodom, OLX, Gratki lub Adresowo", text: $link)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
