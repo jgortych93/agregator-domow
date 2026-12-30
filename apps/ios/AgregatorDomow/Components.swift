@@ -16,6 +16,11 @@ func facts(_ offer: Offer) -> String {
      offer.rooms.map { "pokoje: \(number($0))" }].compactMap { $0 }.joined(separator: " · ")
 }
 
+func goneText(_ offer: Offer) -> String {
+    if offer.links.allSatisfy({ offer.gone.contains($0.source) }) { return "Ogłoszenie usunięte" }
+    return "Usunięte z: \(offer.gone.map(portalName).joined(separator: ", "))"
+}
+
 extension OfferStatus {
     var color: Color {
         switch self {
@@ -62,6 +67,16 @@ struct OfferRow: View {
                     if offer.isNew { Text("nowa").font(.caption.bold()).foregroundStyle(.green) }
                 }
                 Text(facts(offer)).font(.caption).foregroundStyle(.secondary)
+                if !offer.gone.isEmpty {
+                    Text(goneText(offer)).font(.caption.bold()).foregroundStyle(.red)
+                }
+                ForEach(Array(offer.changes.enumerated()), id: \.offset) { _, change in
+                    Text(change).font(.caption.bold()).foregroundStyle(.orange)
+                }
+                if let checkedAt = offer.checkedAt {
+                    Text("sprawdzono \(Date(timeIntervalSince1970: checkedAt / 1000).formatted(date: .numeric, time: .shortened))")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
                 if let status { Text(status.label).font(.caption.bold()).foregroundStyle(status.color) }
                 if let note = offer.note { Text(note).font(.caption).italic() }
             }

@@ -64,12 +64,16 @@ struct Offer: Identifiable {
     var note: String?
     var isNew = false
     var groupIds: [Int] = []
+    /// Tylko na kartach w grupach: kiedy sprawdzono, skąd zniknęło ogłoszenie i co się zmieniło.
+    var checkedAt: Double?
+    var gone: [String] = []
+    var changes: [String] = []
 }
 
 extension Offer: Decodable {
     private enum Keys: String, CodingKey {
         case id, offerId, title, image, imageUrl, price, areaM2, plotM2, rooms, location
-        case links, listings, status, note, isNew, groupIds
+        case links, listings, status, note, isNew, groupIds, checkedAt, gone, changes
     }
 
     init(from decoder: Decoder) throws {
@@ -87,6 +91,9 @@ extension Offer: Decodable {
         note = try c.decodeIfPresent(String.self, forKey: .note)
         isNew = try c.decodeIfPresent(Bool.self, forKey: .isNew) ?? false
         groupIds = try c.decodeIfPresent([Int].self, forKey: .groupIds) ?? []
+        checkedAt = try c.decodeIfPresent(Double.self, forKey: .checkedAt)
+        gone = try c.decodeIfPresent([String].self, forKey: .gone) ?? []
+        changes = try c.decodeIfPresent([String].self, forKey: .changes) ?? []
     }
 }
 
@@ -100,6 +107,18 @@ struct OfferGroup: Decodable, Identifiable {
 struct GroupDetail: Decodable {
     let name: String
     var items: [Offer]
+}
+
+struct Change: Decodable, Identifiable {
+    let id: Int
+    let offerId: Int
+    let title: String
+    let text: String
+}
+
+struct Updates: Decodable {
+    let checking: Bool
+    let changes: [Change]
 }
 
 struct OfferDetails: Decodable {
