@@ -219,6 +219,9 @@ export function createStore(db: Db) {
         return id;
       });
     },
+    addPlaceRef(id: number, source: string, ref: string) {
+      run("INSERT OR IGNORE INTO place_refs VALUES (?, ?, ?)", id, source, ref);
+    },
     deletePlace(id: number) {
       run("DELETE FROM places WHERE id = ?", id);
     },

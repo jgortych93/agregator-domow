@@ -1,16 +1,43 @@
 import { collect } from "@agg/core";
 import type { Http, Source } from "@agg/core";
+import type { createDirectory } from "./directory.ts";
 import type { Store } from "./store.ts";
 
 /** Po odmowie dostępu automat nie pyta portalu przez dobę. Ręczne odświeżenie pyta. */
 export const BLOCK_PAUSE_MS = 24 * 3600_000;
 
-export function createRunner(store: Store, sources: Source[], https: Map<string, Http>) {
+export function createRunner(
+  store: Store, sources: Source[], https: Map<string, Http>, directory: ReturnType<typeof createDirectory>,
+) {
   const running = new Map<number, Promise<void>>();
+  /** Miejsca, którym już szukaliśmy nowego portalu. */
+  const filled = new Set<string>();
+
+  const pausedFor = (source: Source, auto: boolean) => {
+    const { blockedAt } = store.sourceSetting(source.id);
+    return auto && blockedAt != null && Date.now() - blockedAt < BLOCK_PAUSE_MS;
+  };
+
+  /** Miejsca zapisane przed dodaniem portalu nie mają do niego linku. */
+  async function fillPlaces(placeIds: number[], auto: boolean) {
+    for (const source of sources) {
+      if (!source.fillPlaces || !store.sourceSetting(source.id).enabled || pausedFor(source, auto)) continue;
+      for (const place of store.places()) {
+        const key = `${place.id}|${source.id}`;
+        if (!placeIds.includes(place.id) || place.refs[source.id] != null || filled.has(key)) continue;
+        try {
+          if (await directory.fill(place, source.id)) filled.add(key);
+        } catch (e) {
+          console.error(`${source.label}, miejsce „${place.name}”:`, e);
+        }
+      }
+    }
+  }
 
   async function execute(searchId: number, auto: boolean) {
     const search = store.search(searchId);
     if (!search) return;
+    await fillPlaces(search.criteria.placeIds, auto);
     const places = store.places().filter((p) => search.criteria.placeIds.includes(p.id));
 
     await Promise.all(
@@ -19,7 +46,7 @@ export function createRunner(store: Store, sources: Source[], https: Map<string,
         const refs = places.flatMap((p) => (p.refs[source.id] != null ? [p.refs[source.id]!] : []));
         if (!setting.enabled) return store.setRun(searchId, source.id, "skipped", 0, "Portal wyłączony w ustawieniach.");
         if (!refs.length) return store.setRun(searchId, source.id, "skipped", 0, "Brak linku do tego portalu w wybranych miejscach.");
-        if (auto && setting.blockedAt && Date.now() - setting.blockedAt < BLOCK_PAUSE_MS) {
+        if (pausedFor(source, auto)) {
           return store.setRun(searchId, source.id, "blocked", 0, "Portal niedawno odmówił dostępu. Automat odczeka dobę.");
         }
 

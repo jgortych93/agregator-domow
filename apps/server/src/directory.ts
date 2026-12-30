@@ -56,35 +56,53 @@ export function createDirectory(store: Store, sources: Source[], https: Map<stri
     }
   }
 
-  return {
-    async search(query: string): Promise<PlaceSearchResult> {
-      const { key, text } = parsePlaceQuery(query);
-      const errors: PlaceSearchResult["errors"] = [];
-      if (!key) return { suggestions: [], similar: [], errors };
-      const active = sources.filter((s) => s.listPlaces && store.sourceSetting(s.id).enabled);
-      const fail = (s: Source, e: unknown) => errors.push({ source: s.id, message: (e as Error).message });
-      // nieudane odświeżenie nie przeszkadza korzystać ze starej listy
-      await Promise.all(active.map((s) => ensure(s).catch((e) => fail(s, e))));
+  async function search(query: string): Promise<PlaceSearchResult> {
+    const { key, text } = parsePlaceQuery(query);
+    const errors: PlaceSearchResult["errors"] = [];
+    if (!key) return { suggestions: [], similar: [], errors };
+    const active = sources.filter((s) => s.listPlaces && store.sourceSetting(s.id).enabled);
+    const fail = (s: Source, e: unknown) => errors.push({ source: s.id, message: (e as Error).message });
+    // nieudane odświeżenie nie przeszkadza korzystać ze starej listy
+    await Promise.all(active.map((s) => ensure(s).catch((e) => fail(s, e))));
 
-      const entries = store.placeEntries(key, active.map((s) => s.id));
-      for (const source of active) {
-        if (!source.describePlace) continue;
-        const unknown = entries.filter((e) => e.source === source.id && e.voivodeship == null).slice(0, MAX_LOOKUPS);
-        try {
-          for (const entry of unknown) {
-            const info = await source.describePlace(entry.ref, https.get(source.id)!);
-            if (!info) continue;
-            store.setPlaceRegion(source.id, entry.ref, info.name, info.voivodeship);
-            Object.assign(entry, info);
-          }
-        } catch (e) {
-          fail(source, e);
+    const entries = store.placeEntries(key, active.map((s) => s.id));
+    for (const source of active) {
+      if (!source.describePlace) continue;
+      const unknown = entries.filter((e) => e.source === source.id && e.voivodeship == null).slice(0, MAX_LOOKUPS);
+      try {
+        for (const entry of unknown) {
+          const info = await source.describePlace(entry.ref, https.get(source.id)!);
+          if (!info) continue;
+          store.setPlaceRegion(source.id, entry.ref, info.name, info.voivodeship);
+          Object.assign(entry, info);
         }
+      } catch (e) {
+        fail(source, e);
       }
-      for (const source of active) {
-        if (source.findPlace) await complete(source, text, entries).catch((e) => fail(source, e));
-      }
-      return { suggestions: suggestPlaces(query, entries), similar: entries.length ? [] : store.similarPlaces(key), errors };
-    },
-  };
+    }
+    for (const source of active) {
+      if (source.findPlace) await complete(source, text, entries).catch((e) => fail(source, e));
+    }
+    return { suggestions: suggestPlaces(query, entries), similar: entries.length ? [] : store.similarPlaces(key), errors };
+  }
+
+  /**
+   * Dopisuje do zapisanego miejsca portal, który doszedł później, o ile lista miejsc wskazuje dokładnie
+   * to samo miejsce (zgodne dotychczasowe linki). Zwraca `false`, gdy warto spróbować ponownie.
+   */
+  async function fill(place: { id: number; name: string; refs: Record<string, string> }, sourceId: string): Promise<boolean> {
+    // „Grzędzice (zachodniopomorskie)” → „Grzędzice”
+    const { suggestions, errors } = await search(place.name.replace(/\s*\([^)]*\)\s*$/, ""));
+    const same = suggestions.filter((s) => {
+      const shared = Object.entries(place.refs).filter(([source]) => s.refs[source] != null);
+      return shared.length > 0 && shared.every(([source, ref]) => s.refs[source] === ref);
+    });
+    // „Police” to miasto, nie gmina o tej nazwie (tej szuka się z dopiskiem „gmina”)
+    const towns = same.filter((s) => s.level === "locality");
+    const refs = [...new Set((towns.length ? towns : same).flatMap((s) => s.refs[sourceId] ?? []))];
+    if (refs.length === 1) store.addPlaceRef(place.id, sourceId, refs[0]!);
+    return !errors.some((e) => e.source === sourceId);
+  }
+
+  return { search, fill };
 }

@@ -69,8 +69,8 @@ export function createApp(options: AppOptions) {
 
   const store = createStore(db);
   const https = new Map<string, Http>(sources.map((s) => [s.id, createHttp(s, fetchFn, delayMs)]));
-  const runner = createRunner(store, sources, https);
   const directory = createDirectory(store, sources, https);
+  const runner = createRunner(store, sources, https, directory);
   const elsewhere = createElsewhere(store, sources, https, directory);
   const updates = createUpdates(store, sources, https, elsewhere, imageDir, fetchFn, checkAgeMs);
   // removeAdditional: false, żeby literówka w polu dawała błąd zamiast znikać po cichu

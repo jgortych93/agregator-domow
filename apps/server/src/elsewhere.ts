@@ -11,7 +11,7 @@ const MAX_CANDIDATES = 3;
 /** Po takim czasie pobieramy opis od nowa. */
 const DESCRIPTION_AGE_MS = 7 * 24 * 3600_000;
 /** Z którego portalu brać opis, gdy dom jest na kilku. */
-const DESCRIPTION_ORDER = ["otodom", "olx", "adresowo"];
+const DESCRIPTION_ORDER = ["otodom", "olx", "gratka", "adresowo"];
 
 export class LinkError extends Error {
   statusCode = 400;
@@ -129,7 +129,7 @@ export function createElsewhere(
     /** Numer oferty dla wklejonego linku; nieznane ogłoszenie pobiera z portalu. */
     async fromLink(link: string): Promise<number> {
       const found = identify(link);
-      if (!found) throw new LinkError("To nie jest link do ogłoszenia z Otodom, OLX ani Adresowo.");
+      if (!found) throw new LinkError("To nie jest link do ogłoszenia z Otodom, OLX, Gratki ani Adresowo.");
       const known = store.offerIdByUrl(found.source.id, found.url);
       if (known != null) return known;
       const reason = usable(found.source);
