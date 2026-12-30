@@ -80,7 +80,8 @@ pewne kopie (OLX wskazujący na Otodom) łączy sama, a podobne pod względem ce
 
 Po otwarciu aplikacji serwer sprawdza strony ogłoszeń zapisanych w grupach: cenę, tytuł, metraż, działkę, pokoje,
 lokalizację, opis, zdjęcie główne i to, czy ogłoszenie nadal istnieje. Karta pokazuje aktualne dane i to, co się
-zmieniło, a lista zmian czeka, aż oznaczysz ją jako przeczytaną.
+zmieniło. Dzwoneczek (w przeglądarce w górnym menu, na iOS u góry ekranu) liczy nieprzeczytane zmiany i pokazuje ich
+listę, dopóki nie oznaczysz ich jako przeczytane.
 
 - Pierwsze sprawdzenie porównuje cenę z kartą. Pozostałe pola porównujemy od drugiego sprawdzenia.
 - To samo ogłoszenie pytamy najwyżej raz na godzinę, po jednym zapytaniu do portalu naraz.
