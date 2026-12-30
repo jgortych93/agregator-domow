@@ -21,6 +21,10 @@ Formularz wyszukiwania:
 
 ![Formularz z kryteriami wyszukiwania](docs/screeny/szukaj.png)
 
+Dzwoneczek ze zmianami w zapisanych ofertach:
+
+![Lista zmian pod dzwoneczkiem](docs/screeny/powiadomienia.png)
+
 ## Uruchomienie
 
 ```bash
@@ -152,6 +156,14 @@ W symulatorze domyślny adres serwera `http://127.0.0.1:8787` działa od razu.
 W aplikacji są: wyszukiwania i ich wyniki, nowe wyszukiwanie z zapisanych miejsc, statusy, notatki, opisy ogłoszeń,
 grupy z kolejnością i dodawaniem z linku. Dodawanie miejsc, ustawienia portali oraz usuwanie grup i wyszukiwań
 zostają w przeglądarce.
+
+<p>
+  <img src="docs/screeny/ios-start.png" width="260" alt="Ekran wyszukiwań z dzwoneczkiem i licznikiem zmian">
+  <img src="docs/screeny/ios-zmiany.png" width="260" alt="Lista zmian w zapisanych ofertach">
+  <img src="docs/screeny/ios-grupa.png" width="260" alt="Grupa ofert ze zmienionymi cenami">
+</p>
+
+Zrzuty z symulatora, na zmyślonych ofertach.
 
 **Na prawdziwym telefonie jeszcze nie zadziała:** serwer przyjmuje tylko połączenia z tego samego komputera i nie ma
 logowania. Trzeba to zmienić razem z wyborem miejsca, w którym serwer będzie działał.
