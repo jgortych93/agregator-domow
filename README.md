@@ -97,6 +97,19 @@ listę, dopóki nie oznaczysz ich jako przeczytane.
   jest otwarta. Przy zamkniętej nic nie sprawdza zmian.
 - „Usunięte” oznacza, że portal odpowiedział, że strony nie ma (404 lub 410).
 
+### Usunięte ogłoszenia
+
+Ogłoszenie usunięte z portalu aplikacja obserwuje przez 30 dni, raz dziennie:
+
+- sprawdza, czy wróciło pod tym samym adresem,
+- szuka tego samego domu pod nowym: w tej samej miejscowości, z prawie takim samym metrażem i działką, z ceną
+  niższą najwyżej o 20% albo wyższą najwyżej o 10%,
+- znalezione ogłoszenia pokazuje na karcie jako propozycje („To ten dom” / „To nie to”). Po potwierdzeniu karta
+  zachowuje status, notatkę i miejsce w grupie, a dalej śledzi nowe ogłoszenie.
+
+Po 30 dniach przestaje sprawdzać, do czasu kliknięcia „Obserwuj kolejne 30 dni”. Niczego sama nie usuwa. Dotyczy to
+ofert zapisanych w grupach i działa tylko przy otwartej aplikacji.
+
 ### Mapa
 
 Po kliknięciu w ofertę widać jej położenie, a w grupie mapę z kropkami wszystkich jej ofert. Kropka ma kolor statusu;
