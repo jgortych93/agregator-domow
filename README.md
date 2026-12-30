@@ -76,6 +76,18 @@ strzałkami (działają też na telefonie). Pierwsza oferta daje grupie zdjęcie
 Ofertę można też dodać, wklejając link do ogłoszenia. Aplikacja szuka potem tego domu na pozostałych portalach:
 pewne kopie (OLX wskazujący na Otodom) łączy sama, a podobne pod względem ceny i metrażu pokazuje do potwierdzenia.
 
+### Zmiany w zapisanych ofertach
+
+Po otwarciu aplikacji serwer sprawdza strony ogłoszeń zapisanych w grupach: cenę, tytuł, metraż, działkę, pokoje,
+lokalizację, opis, zdjęcie główne i to, czy ogłoszenie nadal istnieje. Karta pokazuje aktualne dane i to, co się
+zmieniło, a lista zmian czeka, aż oznaczysz ją jako przeczytaną.
+
+- Pierwsze sprawdzenie porównuje cenę z kartą. Pozostałe pola porównujemy od drugiego sprawdzenia.
+- To samo ogłoszenie pytamy najwyżej raz na godzinę, po jednym zapytaniu do portalu naraz.
+- Powiadomienia (w przeglądarce po „Włącz powiadomienia”, na iOS po zgodzie) przychodzą tylko wtedy, gdy aplikacja
+  jest otwarta. Przy zamkniętej nic nie sprawdza zmian.
+- „Usunięte” oznacza, że portal odpowiedział, że strony nie ma (404 lub 410).
+
 ## Wyszukiwanie przez asystenta AI (MCP)
 
 Serwer MCP pozwala napisać asystentowi, czego szukasz, np. „znajdź w Grzędzicach domy do 800 tys., nie do remontu,
