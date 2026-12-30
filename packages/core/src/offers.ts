@@ -47,7 +47,7 @@ export function offerKey(sourceId: string, o: Pick<RawOffer, "sourceId" | "url" 
   return id ? `otodom:${id}` : `${sourceId}:${o.sourceId}`;
 }
 
-const PRIORITY = ["otodom", "olx", "adresowo"];
+export const PRIORITY = ["otodom", "olx", "adresowo"];
 
 /** Scala pola z kilku ogłoszeń tego samego domu: pierwsza niepusta wartość wg priorytetu portali. */
 export function mergeListings<T extends { source: string }>(listings: T[]): T {

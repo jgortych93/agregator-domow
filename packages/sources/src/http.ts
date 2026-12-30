@@ -1,4 +1,4 @@
-import { BlockedError } from "@agg/core";
+import { BlockedError, GoneError } from "@agg/core";
 import type { Http, Source } from "@agg/core";
 
 /** Uczciwy identyfikator klienta: nie udajemy przeglądarki. */
@@ -26,6 +26,7 @@ export function createHttp(source: Source, fetchFn: Fetch = fetch, delayMs = sou
       if (res.status === 403 || res.status === 429) {
         throw new BlockedError(`${source.label} odmówił dostępu (HTTP ${res.status}).`);
       }
+      if (res.status === 404 || res.status === 410) throw new GoneError(`${source.label}: HTTP ${res.status}.`);
       if (!res.ok) throw new Error(`${source.label}: HTTP ${res.status}.`);
       if (res.url && !source.pageHosts.test(new URL(res.url).hostname)) {
         throw new Error(`${source.label}: przekierowanie poza portal.`);

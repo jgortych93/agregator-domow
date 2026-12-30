@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BlockedError } from "@agg/core";
+import { BlockedError, GoneError } from "@agg/core";
 import type { Source } from "@agg/core";
 import { createHttp } from "../src/http.ts";
 
@@ -12,6 +12,12 @@ test("HTTP: 403 i 429 to blokada, obca domena jest odrzucana", async () => {
     await assert.rejects(createHttp(portal, reply(status), 0).get("https://www.portal.pl/x"), BlockedError);
   }
   await assert.rejects(createHttp(portal, reply(200), 0).get("https://example.com/"), /spoza portalu/);
+});
+
+test("HTTP: 404 i 410 to usunięte ogłoszenie", async () => {
+  for (const status of [404, 410]) {
+    await assert.rejects(createHttp(portal, reply(status), 0).get("https://www.portal.pl/x"), GoneError);
+  }
 });
 
 test("HTTP: zapytania idą pojedynczo z przerwą, także po błędzie", async () => {

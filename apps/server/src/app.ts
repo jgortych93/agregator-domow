@@ -12,6 +12,7 @@ import { createElsewhere } from "./elsewhere.ts";
 import { saveImage } from "./images.ts";
 import { createRunner } from "./runner.ts";
 import { createStore } from "./store.ts";
+import { createUpdates } from "./updates.ts";
 
 export interface AppOptions {
   db: Db;
@@ -20,6 +21,8 @@ export interface AppOptions {
   webDir?: string;
   fetchFn?: Fetch;
   delayMs?: number;
+  /** Jak świeże sprawdzenie ogłoszenia wystarcza przy kolejnym otwarciu. */
+  checkAgeMs?: number;
 }
 
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
@@ -60,7 +63,7 @@ class HttpError extends Error {
 }
 
 export function createApp(options: AppOptions) {
-  const { db, sources, dataDir, webDir, fetchFn = fetch, delayMs } = options;
+  const { db, sources, dataDir, webDir, fetchFn = fetch, delayMs, checkAgeMs } = options;
   const imageDir = join(dataDir, "images");
   mkdirSync(imageDir, { recursive: true });
 
@@ -69,6 +72,7 @@ export function createApp(options: AppOptions) {
   const runner = createRunner(store, sources, https);
   const directory = createDirectory(store, sources, https);
   const elsewhere = createElsewhere(store, sources, https, directory);
+  const updates = createUpdates(store, sources, https, imageDir, fetchFn, checkAgeMs);
   // removeAdditional: false, żeby literówka w polu dawała błąd zamiast znikać po cichu
   const app = Fastify({ ajv: { customOptions: { removeAdditional: false, coerceTypes: false } } });
 
@@ -262,15 +266,26 @@ export function createApp(options: AppOptions) {
     return {};
   });
 
+  // --- zmiany w zapisanych ofertach ---
+  app.post("/api/refresh", async (_req, reply) => {
+    void updates.start();
+    return reply.code(202).send({});
+  });
+  app.get("/api/updates", async () => updates.state());
+  app.post("/api/updates/seen", body({ upTo: id }, ["upTo"]), async (req: any) => {
+    store.markChangesSeen(req.body.upTo);
+    return {};
+  });
+
   app.get("/api/images/:file", async (req: any, reply) => {
     const file: string = req.params.file;
     const path = join(imageDir, file);
     if (!/^\d+\.(jpg|png|webp|avif)$/.test(file) || !existsSync(path)) throw new HttpError(404, "Nie ma takiego zdjęcia.");
     const type = file.endsWith("jpg") ? "image/jpeg" : `image/${file.split(".")[1]}`;
-    return reply.type(type).header("X-Content-Type-Options", "nosniff").send(createReadStream(path));
+    return reply.type(type).header("X-Content-Type-Options", "nosniff").header("Cache-Control", "no-cache").send(createReadStream(path));
   });
 
   if (webDir && existsSync(webDir)) app.register(fastifyStatic, { root: webDir });
 
-  return { app, store, runner };
+  return { app, store, runner, updates };
 }

@@ -129,8 +129,19 @@ CREATE TABLE offer_notes (
 );
 `;
 
+/** Ostatni stan stron zapisanych ogłoszeń i zmiany, które z niego wynikły. */
+const UPDATES = `
+CREATE TABLE listing_checks (
+  url TEXT PRIMARY KEY, checked_at INTEGER NOT NULL, ok_at INTEGER, snapshot TEXT, gone INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE offer_changes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, offer_id INTEGER NOT NULL REFERENCES offers(id),
+  at INTEGER NOT NULL, text TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0
+);
+`;
+
 /** Kolejne wersje schematu dopisujemy na końcu tej listy. */
-const MIGRATIONS = [SCHEMA, PLACE_INDEX, OFFER_STATUS, GROUP_ORDER, fixOtodomIds, DESCRIPTIONS, NOTES];
+const MIGRATIONS = [SCHEMA, PLACE_INDEX, OFFER_STATUS, GROUP_ORDER, fixOtodomIds, DESCRIPTIONS, NOTES, UPDATES];
 
 export type Db = DatabaseSync;
 

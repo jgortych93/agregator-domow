@@ -108,6 +108,11 @@ export class UnknownPlaceError extends Error {
   name = "UnknownPlaceError";
 }
 
+/** Ogłoszenia już nie ma (404, 410). */
+export class GoneError extends Error {
+  name = "GoneError";
+}
+
 /** Portal odmawia dostępu (403, 429, CAPTCHA). Nie obchodzimy tego. */
 export class BlockedError extends Error {
   name = "BlockedError";

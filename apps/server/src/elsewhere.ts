@@ -46,15 +46,18 @@ export interface Details {
   notes: string[];
 }
 
+/** Dlaczego teraz nie pytamy portalu; `null`, gdy można. */
+export function unavailable(store: Store, source: Source): string | null {
+  const setting = store.sourceSetting(source.id);
+  if (!setting.enabled) return `${source.label}: portal wyłączony w ustawieniach.`;
+  if (setting.blockedAt && Date.now() - setting.blockedAt < BLOCK_PAUSE_MS) return `${source.label}: przerwa po odmowie dostępu.`;
+  return null;
+}
+
 export function createElsewhere(
   store: Store, sources: Source[], https: Map<string, Http>, directory: ReturnType<typeof createDirectory>,
 ) {
-  function usable(source: Source): string | null {
-    const setting = store.sourceSetting(source.id);
-    if (!setting.enabled) return `${source.label}: portal wyłączony w ustawieniach.`;
-    if (setting.blockedAt && Date.now() - setting.blockedAt < BLOCK_PAUSE_MS) return `${source.label}: przerwa po odmowie dostępu.`;
-    return null;
-  }
+  const usable = (source: Source) => unavailable(store, source);
 
   /** Zapamiętuje odmowę portalu tak jak przy zwykłym wyszukiwaniu. */
   async function guarded<T>(source: Source, job: () => Promise<T>): Promise<T> {

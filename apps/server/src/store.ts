@@ -42,6 +42,33 @@ const toListing = (r: any): Listing => ({
   imageUrl: r.image_url,
 });
 
+/** To, co porównujemy między dwoma pobraniami strony ogłoszenia. */
+export interface Snapshot {
+  title: string;
+  price: number | null;
+  areaM2: number | null;
+  plotM2: number | null;
+  rooms: number | null;
+  location: string | null;
+  image: string | null;
+  description: string | null;
+}
+
+export interface Check {
+  checkedAt: number;
+  okAt: number | null;
+  snapshot: Snapshot | null;
+  gone: boolean;
+}
+
+/** Ogłoszenie domu zapisanego w którejś grupie. */
+export interface SavedListing {
+  offerId: number;
+  source: string;
+  url: string;
+  price: number | null;
+}
+
 export function createStore(db: Db) {
   const all = (sql: string, ...args: any[]) => db.prepare(sql).all(...args) as any[];
   const get = (sql: string, ...args: any[]) => db.prepare(sql).get(...args) as any;
@@ -243,6 +270,7 @@ export function createStore(db: Db) {
         const note = [...new Set([noteOf(a), noteOf(b)].filter(Boolean))].join("\n");
         run("DELETE FROM offer_notes WHERE offer_id IN (?, ?)", a, b);
         if (note) run("INSERT INTO offer_notes VALUES (?, ?)", keep, note);
+        run("UPDATE offer_changes SET offer_id = ? WHERE offer_id = ?", keep, drop);
         run("UPDATE OR IGNORE search_offers SET offer_id = ? WHERE offer_id = ?", keep, drop);
         run("DELETE FROM search_offers WHERE offer_id = ?", drop);
       });
@@ -338,7 +366,62 @@ export function createStore(db: Db) {
         status: statusOf(r.offer_id),
         note: noteOf(r.offer_id),
         addedAt: r.added_at as number,
+        /** Kiedy ostatnio udało się sprawdzić któreś z ogłoszeń. */
+        checkedAt: get(
+          "SELECT max(c.ok_at) AS at FROM listings l JOIN listing_checks c ON c.url = l.url WHERE l.offer_id = ?", r.offer_id,
+        ).at as number | null,
+        /** Portale, z których ogłoszenie zniknęło. */
+        gone: all(
+          "SELECT DISTINCT l.source FROM listings l JOIN listing_checks c ON c.url = l.url WHERE l.offer_id = ? AND c.gone = 1",
+          r.offer_id,
+        ).map((x) => x.source as string),
+        /** Nieprzeczytane zmiany. */
+        changes: all("SELECT text FROM offer_changes WHERE offer_id = ? AND seen = 0 ORDER BY id", r.offer_id)
+          .map((x) => x.text as string),
       }));
+    },
+
+    // --- odświeżanie zapisanych ofert ---
+    savedListings(): SavedListing[] {
+      return all(
+        `SELECT DISTINCT offer_id AS offerId, source, url, price FROM listings
+         WHERE offer_id IN (SELECT offer_id FROM group_items) ORDER BY offer_id, source`,
+      );
+    },
+    cardPrice(offerId: number): number | null {
+      return get("SELECT price FROM group_items WHERE offer_id = ? ORDER BY added_at DESC", offerId)?.price ?? null;
+    },
+    check(url: string): Check | null {
+      const r = get("SELECT * FROM listing_checks WHERE url = ?", url);
+      return r ? { checkedAt: r.checked_at, okAt: r.ok_at, snapshot: r.snapshot && JSON.parse(r.snapshot), gone: r.gone === 1 } : null;
+    },
+    saveCheck(url: string, c: Check) {
+      run("INSERT OR REPLACE INTO listing_checks VALUES (?, ?, ?, ?, ?)",
+        url, c.checkedAt, c.okAt, c.snapshot && JSON.stringify(c.snapshot), Number(c.gone));
+    },
+    /** Żeby wyniki wyszukiwań pokazywały to samo co karty. */
+    updateListingPrice(url: string, price: number | null) {
+      run("UPDATE listings SET price = ? WHERE url = ?", price, url);
+    },
+    updateCards(offerId: number, card: { price?: number | null; title?: string; imageUrl?: string; imageFile?: string | null }) {
+      if (card.price !== undefined) run("UPDATE group_items SET price = ? WHERE offer_id = ?", card.price, offerId);
+      if (card.title !== undefined) run("UPDATE group_items SET title = ? WHERE offer_id = ?", card.title, offerId);
+      if (card.imageUrl !== undefined) {
+        run("UPDATE group_items SET image_url = ?, image_file = ? WHERE offer_id = ?", card.imageUrl, card.imageFile ?? null, offerId);
+      }
+    },
+    addChange(offerId: number, text: string) {
+      run("INSERT INTO offer_changes (offer_id, at, text) VALUES (?, ?, ?)", offerId, Date.now(), text);
+    },
+    unseenChanges(): { id: number; offerId: number; groupId: number; title: string; text: string; at: number }[] {
+      return all(
+        `SELECT c.id, c.offer_id AS offerId, g.group_id AS groupId, g.title, c.text, c.at
+         FROM offer_changes c JOIN group_items g ON g.offer_id = c.offer_id
+         WHERE c.seen = 0 GROUP BY c.id ORDER BY c.id DESC`,
+      );
+    },
+    markChangesSeen(upTo: number) {
+      run("UPDATE offer_changes SET seen = 1 WHERE id <= ?", upTo);
     },
     addToGroup(groupId: number, offer: Offer, imageFile: string | null) {
       run(
