@@ -67,10 +67,20 @@ struct GroupView: View {
     @State private var items: [Offer] = []
     @State private var error: String?
     @State private var adding = false
+    @State private var opened: Int?
+    /// Oferty bez położenia, o których sprawdzenie już poprosiliśmy.
+    @State private var requested: Set<Int> = []
 
     var body: some View {
         List {
             ErrorText(message: error)
+            if items.contains(where: { $0.geo != nil }) {
+                Section {
+                    GroupMap(offers: items) { opened = $0.id }
+                        .frame(height: 230)
+                        .listRowInsets(EdgeInsets())
+                }
+            }
             ForEach(items) { offer in
                 NavigationLink {
                     OfferView(offer: offer)
@@ -89,6 +99,9 @@ struct GroupView: View {
             }
         }
         .navigationTitle(name)
+        .navigationDestination(item: $opened) { id in
+            if let offer = items.first(where: { $0.id == id }) { OfferView(offer: offer) }
+        }
         .toolbar {
             EditButton()
             Button("Dodaj z linku", systemImage: "link.badge.plus") { adding = true }
@@ -110,6 +123,13 @@ struct GroupView: View {
                 return offer
             }
             error = nil
+            // świeżo dodane nie mają jeszcze punktu: serwer doczyta tylko niesprawdzone
+            let unchecked = Set(items.filter { $0.geo == nil && $0.checkedAt == nil }.map(\.id))
+            if !unchecked.isSubset(of: requested) {
+                requested.formUnion(unchecked)
+                // osobne zadanie, bo to z ekranu przerywa się, gdy zaczyna się sprawdzanie
+                Task { await updates.check() }
+            }
         } catch {
             self.error = explain(error)
         }

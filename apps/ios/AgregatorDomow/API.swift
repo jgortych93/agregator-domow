@@ -49,6 +49,20 @@ struct ListingLink: Decodable, Hashable {
     let url: String
 }
 
+struct Geo: Decodable, Equatable {
+    let lat: Double
+    let lon: Double
+    let street: String?
+    let radius: Double?
+    let fromLocality: Bool
+}
+
+struct Located: Decodable {
+    let geo: Geo?
+    let location: String?
+    let notes: [String]
+}
+
 /// Oferta z listy wyników albo z grupy; serwer nazywa w nich część pól inaczej.
 struct Offer: Identifiable {
     let id: Int
@@ -68,12 +82,14 @@ struct Offer: Identifiable {
     var checkedAt: Double?
     var gone: [String] = []
     var changes: [String] = []
+    /// Na kartach w grupach, gdy serwer zna już położenie.
+    var geo: Geo?
 }
 
 extension Offer: Decodable {
     private enum Keys: String, CodingKey {
         case id, offerId, title, image, imageUrl, price, areaM2, plotM2, rooms, location
-        case links, listings, status, note, isNew, groupIds, checkedAt, gone, changes
+        case links, listings, status, note, isNew, groupIds, checkedAt, gone, changes, geo
     }
 
     init(from decoder: Decoder) throws {
@@ -94,6 +110,7 @@ extension Offer: Decodable {
         checkedAt = try c.decodeIfPresent(Double.self, forKey: .checkedAt)
         gone = try c.decodeIfPresent([String].self, forKey: .gone) ?? []
         changes = try c.decodeIfPresent([String].self, forKey: .changes) ?? []
+        geo = try c.decodeIfPresent(Geo.self, forKey: .geo)
     }
 }
 

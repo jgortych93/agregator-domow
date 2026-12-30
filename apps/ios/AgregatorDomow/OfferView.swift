@@ -7,6 +7,9 @@ struct OfferView: View {
     @State private var details: OfferDetails?
     @State private var loadingDetails = false
     @State private var error: String?
+    @State private var located: Located?
+
+    private var geo: Geo? { located?.geo ?? offer.geo }
 
     var body: some View {
         List {
@@ -25,6 +28,25 @@ struct OfferView: View {
                         Link("Otwórz w \(portalName(link.source))", destination: url)
                     }
                 }
+            }
+            Section("Położenie") {
+                if let geo {
+                    let place = [geo.street, offer.location ?? located?.location].compactMap { $0 }.joined(separator: ", ")
+                    if !place.isEmpty { Text(place) }
+                    OfferMap(offer: offer, geo: geo)
+                        .id("\(geo.lat),\(geo.lon)")
+                        .frame(height: 240)
+                        .listRowInsets(EdgeInsets())
+                    Text(geo.fromLocality ? "Punkt orientacyjny: z innych ofert z tej miejscowości."
+                        : geo.street == nil ? "Ogłoszenie nie podaje ulicy, więc punkt oznacza miejscowość."
+                        : "Punkt podany przez portal, zwykle przybliżony.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if located == nil {
+                    ProgressView()
+                } else {
+                    Text("Ogłoszenie nie podaje położenia.").foregroundStyle(.secondary)
+                }
+                ForEach(located?.notes ?? [], id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
             }
             Section("Status") {
                 ForEach(OfferStatus.allCases) { status in
@@ -80,6 +102,7 @@ struct OfferView: View {
             note = offer.note ?? ""
             do {
                 groups = try await API.current.get("/api/groups")
+                located = try await API.current.send("POST", "/api/offers/\(offer.id)/location")
             } catch {
                 self.error = explain(error)
             }

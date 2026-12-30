@@ -40,6 +40,8 @@ export interface ElsewhereResult {
 export interface Located {
   offerId: number;
   geo: OfferGeo | null;
+  /** Miejscowość z ogłoszenia; karty w grupach jej nie niosą. */
+  location: string | null;
   notes: string[];
 }
 
@@ -142,7 +144,7 @@ export function createElsewhere(
           notes.push((e as Error).message);
         }
       }
-      return { offerId, geo: store.offerGeo(offerId), notes };
+      return { offerId, geo: store.offerGeo(offerId), location: offer.location, notes };
     },
 
     /** Opis domu z jednego z jego ogłoszeń; zapamiętany nie wymaga zapytania do portalu. */
