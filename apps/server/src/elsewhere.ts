@@ -1,8 +1,8 @@
-import { BlockedError, otodomId, similarity } from "@agg/core";
+import { BlockedError, otodomId, relistScore, similarity } from "@agg/core";
 import type { Criteria, Http, OfferRegion, RawOffer, Source } from "@agg/core";
 import type { createDirectory } from "./directory.ts";
 import { BLOCK_PAUSE_MS } from "./runner.ts";
-import type { OfferGeo, Store } from "./store.ts";
+import type { OfferGeo, Relisted, Store } from "./store.ts";
 
 /** Ile stron wyników przejrzeć na portalu, szukając tego samego domu. */
 const MAX_PAGES = 3;
@@ -77,12 +77,33 @@ export function createElsewhere(
     }
   }
 
-  /** Pobiera stronę ogłoszenia; przy okazji zapamiętuje opis i położenie. */
+  /** Pobiera stronę ogłoszenia; przy okazji zapamiętuje opis, położenie i region. */
   async function page(source: Source, url: string) {
     const full = await guarded(source, () => source.fetchOffer!(url, https.get(source.id)!));
     if (full.description) store.saveDescription(url, full.description);
-    store.saveGeo(url, full.geo ?? null);
+    store.savePage(url, full);
     return full;
+  }
+
+  /** Odnośniki portali do miejscowości: najpierw sama miejscowość, potem szersze obszary o tej nazwie. */
+  async function places(region: OfferRegion) {
+    const { suggestions } = await directory.search(region.locality);
+    return suggestions
+      .filter((s) => s.voivodeship === region.voivodeship && (!region.county || !s.county || s.county === region.county))
+      .sort((a, b) => Number(b.level === "locality") - Number(a.level === "locality"));
+  }
+
+  /** Czy opis kandydata to ten sam tekst, który miało któreś z dotychczasowych ogłoszeń. */
+  async function sameText(source: Source, url: string, offerId: number): Promise<boolean> {
+    const start = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 300);
+    const known = store.offer(offerId)!.listings.flatMap((l) => store.description(l.url)?.text ?? []).map(start);
+    if (!known.length || !source.fetchOffer) return false;
+    try {
+      const { description } = await page(source, url);
+      return description != null && known.includes(start(description));
+    } catch {
+      return false;
+    }
   }
 
   function identify(link: string): { source: Source; url: string } | null {
@@ -121,6 +142,82 @@ export function createElsewhere(
       }
       await followOriginal(offer);
       return store.saveListing(found.source.id, offer);
+    },
+
+    /**
+     * Szuka usuniętego domu pod nowym adresem na wskazanych portalach. Zapisuje propozycje do potwierdzenia
+     * i zwraca te, których wcześniej nie było. `published` to portale, na których ten dom na pewno jest.
+     */
+    async relisted(offerId: number, targets: Source[]) {
+      const result = { found: [] as (Relisted & { offerId: number })[], published: [] as string[], notes: [] as string[] };
+      const offer = store.offer(offerId);
+      if (!offer || !targets.length) return result;
+      const region = store.region(offerId);
+      if (!region) {
+        result.notes.push(`${offer.title}: nie znam miejscowości, więc nie ma gdzie szukać nowego ogłoszenia.`);
+        return result;
+      }
+      // działkę i pokoje zna czasem tylko strona ogłoszenia, którą czytaliśmy, zanim zniknęła
+      const base = { price: offer.price, areaM2: offer.areaM2, plotM2: offer.plotM2, rooms: offer.rooms };
+      for (const listing of offer.listings) {
+        const snapshot = store.check(listing.url)?.snapshot;
+        base.plotM2 ??= snapshot?.plotM2 ?? null;
+        base.rooms ??= snapshot?.rooms ?? null;
+      }
+      if (!base.areaM2) return result;
+      const fits = await places(region);
+      const criteria: Criteria = {
+        placeIds: [],
+        priceMin: base.price == null ? null : Math.floor(base.price * 0.8),
+        priceMax: base.price == null ? null : Math.ceil(base.price * 1.1),
+        areaMin: Math.floor(base.areaM2 * 0.8), areaMax: Math.ceil(base.areaM2 * 1.2),
+      };
+      const known = new Set(offer.listings.map((l) => l.url));
+
+      await Promise.all(targets.map(async (source) => {
+        const reason = usable(source);
+        const ref = fits.find((s) => s.refs[source.id] !== undefined)?.refs[source.id];
+        if (reason || ref === undefined) {
+          result.notes.push(reason ?? `${source.label}: nie ma na liście miejscowości ${region.locality}.`);
+          return;
+        }
+        const close: { score: number; offer: RawOffer }[] = [];
+        try {
+          let token: string | null = null;
+          for (let n = 0; n < MAX_PAGES; n++) {
+            const current = await guarded(source, () => source.search(criteria, ref, token, https.get(source.id)!));
+            for (const o of current.offers) {
+              if (known.has(o.url) || store.check(o.url)?.gone || store.knowsRelisted(offerId, o.url)) continue;
+              const score = relistScore(base, o);
+              if (score != null) close.push({ score, offer: o });
+            }
+            token = current.next;
+            if (!token) break;
+          }
+        } catch (e) {
+          result.notes.push((e as Error).message);
+        }
+        const waiting = store.relisted(offerId).filter((r) => r.source === source.id).length;
+        for (const { offer: o } of close.sort((a, b) => a.score - b.score).slice(0, Math.max(0, MAX_CANDIDATES - waiting))) {
+          const id = store.saveListing(source.id, o);
+          // link do tego samego oryginału w Otodom: to na pewno ten dom, nie ma o co pytać
+          if (id === offerId) {
+            result.published.push(source.label);
+            continue;
+          }
+          const other = store.offer(id)!;
+          // dom zapisany osobno w grupie ma już swoją kartę
+          if (other.groupIds.length) continue;
+          const same = await sameText(source, o.url, offerId);
+          store.addRelisted(offerId, source.id, o.url, same);
+          result.found.push({
+            offerId: id, source: source.id, url: o.url, title: o.title, price: o.price, areaM2: o.areaM2,
+            imageUrl: o.imageUrl, sameText: same,
+          });
+        }
+      }));
+      store.refreshLinks(offerId);
+      return result;
     },
 
     /** Położenie domu na mapie; portal pytamy tylko wtedy, gdy jeszcze go nie znamy. */
@@ -212,11 +309,7 @@ export function createElsewhere(
         return result;
       }
 
-      const { suggestions } = await directory.search(region.locality);
-      const fits = suggestions
-        .filter((s) => s.voivodeship === region.voivodeship && (!region.county || !s.county || s.county === region.county))
-        // najpierw sama miejscowość, potem szersze obszary o tej nazwie
-        .sort((a, b) => Number(b.level === "locality") - Number(a.level === "locality"));
+      const fits = await places(region);
 
       const near = (v: number | null, part: number) => (v == null ? [null, null] : [Math.floor(v * (1 - part)), Math.ceil(v * (1 + part))]);
       const [priceMin, priceMax] = near(offer.price, 0.05);

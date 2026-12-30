@@ -2,11 +2,16 @@ import { BlockedError, GoneError, PRIORITY } from "@agg/core";
 import type { Http, OfferPage, Source } from "@agg/core";
 import type { Fetch } from "@agg/sources";
 import { unavailable } from "./elsewhere.ts";
+import type { createElsewhere } from "./elsewhere.ts";
 import { saveImage } from "./images.ts";
-import type { SavedListing, Snapshot, Store } from "./store.ts";
+import { WATCH_MS } from "./store.ts";
+import type { Check, SavedListing, Snapshot, Store } from "./store.ts";
 
 /** Częściej niż co tyle nie pytamy portalu o to samo ogłoszenie, choćby aplikację otwierano w kółko. */
 export const CHECK_AGE_MS = 3600_000;
+
+/** Usunięte ogłoszenie sprawdzamy tyle razy rzadziej niż działające: raz na dobę. */
+const GONE_SLOWDOWN = 24;
 
 const number = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 2 });
 const show = (v: number | null, unit: string) => (v == null ? "brak danych" : `${number.format(v)}${unit}`);
@@ -43,11 +48,23 @@ const snapshotOf = ({ offer, description }: OfferPage): Snapshot => ({
 
 /** Sprawdza strony ogłoszeń zapisanych w grupach i notuje, co się zmieniło. */
 export function createUpdates(
-  store: Store, sources: Source[], https: Map<string, Http>, imageDir: string, fetchFn: Fetch, checkAgeMs = CHECK_AGE_MS,
+  store: Store, sources: Source[], https: Map<string, Http>, elsewhere: ReturnType<typeof createElsewhere>,
+  imageDir: string, fetchFn: Fetch, checkAgeMs = CHECK_AGE_MS,
 ) {
   let job: Promise<void> | null = null;
   /** Czego nie udało się sprawdzić za ostatnim razem. */
   const problems = new Set<string>();
+
+  /**
+   * Czy przyszła pora na usunięte ogłoszenie: w okresie obserwacji raz na dobę, a po nim jeszcze raz,
+   * jeśli przez ten czas nikt nie otworzył aplikacji i nie udało się zajrzeć po terminie.
+   */
+  function watchDue(since: number | null, last: number | null): boolean {
+    const end = (since ?? 0) + WATCH_MS;
+    if (Date.now() >= end) return (last ?? 0) < end;
+    return Date.now() - (last ?? 0) >= checkAgeMs * GONE_SLOWDOWN;
+  }
+  const due = (c: Check | null) => !c || (c.gone ? watchDue(c.goneSince, c.okAt) : Date.now() - c.checkedAt >= checkAgeMs);
 
   /** Ogłoszenie, z którego karta bierze cenę, nazwę i zdjęcie: pierwsze istniejące wg kolejności portali. */
   const primary = (listings: SavedListing[]) =>
@@ -88,28 +105,32 @@ export function createUpdates(
     }
 
     if (now.description) store.saveDescription(url, now.description);
-    store.saveGeo(url, page.geo ?? null);
+    store.savePage(url, page);
     store.updateListingPrice(url, now.price);
-    store.saveCheck(url, { checkedAt: Date.now(), okAt: Date.now(), snapshot: now, gone: false });
+    store.saveCheck(url, { checkedAt: Date.now(), okAt: Date.now(), snapshot: now, gone: false, goneSince: null });
   }
 
   async function checkSource(source: Source, listings: SavedListing[], all: SavedListing[]) {
     for (const listing of listings) {
       const before = store.check(listing.url);
-      if (!source.fetchOffer || (before && Date.now() - before.checkedAt < checkAgeMs)) continue;
+      if (!source.fetchOffer || !due(before)) continue;
       const reason = unavailable(store, source);
       if (reason) return void problems.add(reason);
       const siblings = all.filter((l) => l.offerId === listing.offerId);
       const cardBefore = store.cardPrice(listing.offerId);
       let vanished = false;
-      const attempt = { checkedAt: Date.now(), okAt: before?.okAt ?? null, snapshot: before?.snapshot ?? null };
+      const attempt = {
+        checkedAt: Date.now(), okAt: before?.okAt ?? null, snapshot: before?.snapshot ?? null,
+        goneSince: before?.goneSince ?? null,
+      };
       try {
         await compare(source, listing, siblings, await source.fetchOffer(listing.url, https.get(source.id)!));
       } catch (e) {
         if (e instanceof GoneError) {
           vanished = !before?.gone;
           if (vanished) store.addChange(listing.offerId, `Ogłoszenie zniknęło z ${source.label} (usunięte lub nieaktualne).`);
-          store.saveCheck(listing.url, { ...attempt, okAt: Date.now(), gone: true });
+          const goneSince = before?.gone ? before.goneSince : Date.now();
+          store.saveCheck(listing.url, { ...attempt, okAt: Date.now(), gone: true, goneSince });
         } else {
           problems.add((e as Error).message);
           if (e instanceof BlockedError) return void store.setSourceBlocked(source.id, Date.now());
@@ -127,11 +148,42 @@ export function createUpdates(
     }
   }
 
+  /** Dla usuniętych, w okresie obserwacji: czy dom nie wrócił jako nowe ogłoszenie. */
+  async function searchRelisted(offerId: number, listings: SavedListing[]) {
+    const gone = store.goneSources(offerId);
+    if (!gone.length) return store.clearRelisted(offerId);
+    const checks = listings.flatMap((l) => {
+      const c = store.check(l.url);
+      return c?.gone ? [{ url: l.url, ...c }] : [];
+    });
+    if (!checks.some((c) => watchDue(c.goneSince, c.searchedAt))) return;
+    // gdy nie działa już żadne ogłoszenie, dom mógł wrócić także na innym portalu
+    const all = listings.every((l) => store.check(l.url)?.gone);
+    const result = await elsewhere.relisted(offerId, sources.filter((s) => all || gone.includes(s.id)));
+    for (const label of result.published) store.addChange(offerId, `Ten dom jest nadal ogłoszony na ${label}.`);
+    for (const r of result.found) {
+      const label = sources.find((s) => s.id === r.source)!.label;
+      const same = r.sameText ? " (taki sam opis)" : "";
+      store.addChange(offerId, `Być może ten dom pod nowym adresem na ${label}${same}: „${r.title}”, ${show(r.price, " zł")}`);
+    }
+    for (const note of result.notes) problems.add(note);
+    for (const c of checks) store.markSearched(c.url, Date.now());
+  }
+
   async function execute() {
     problems.clear();
     const all = store.savedListings();
     // portale równolegle, w obrębie portalu po kolei, żeby po odmowie przestać pytać
     await Promise.all(sources.map((s) => checkSource(s, all.filter((l) => l.source === s.id), all)));
+    // po kolei: szukanie pyta kilka portali naraz i po odmowie któregoś ma przestać także dla następnych ofert
+    const saved = store.savedListings();
+    for (const offerId of new Set(saved.map((l) => l.offerId))) {
+      try {
+        await searchRelisted(offerId, saved.filter((l) => l.offerId === offerId));
+      } catch (e) {
+        problems.add((e as Error).message);
+      }
+    }
   }
 
   return {

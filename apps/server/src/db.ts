@@ -145,8 +145,21 @@ const GEO = `
 CREATE TABLE listing_geo (url TEXT PRIMARY KEY, lat REAL, lon REAL, street TEXT, radius REAL);
 `;
 
+/** Okres obserwacji usuniętych ogłoszeń i propozycje, że dom wrócił pod nowym adresem. */
+const RELISTING = `
+ALTER TABLE listing_checks ADD COLUMN gone_since INTEGER;
+ALTER TABLE listing_checks ADD COLUMN searched_at INTEGER;
+UPDATE listing_checks SET gone_since = checked_at WHERE gone = 1;
+CREATE TABLE listing_regions (url TEXT PRIMARY KEY, locality TEXT NOT NULL, voivodeship TEXT NOT NULL, county TEXT);
+CREATE TABLE relisted (
+  offer_id INTEGER NOT NULL REFERENCES offers(id), source TEXT NOT NULL, url TEXT NOT NULL,
+  found_at INTEGER NOT NULL, same_text INTEGER NOT NULL DEFAULT 0, rejected INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (offer_id, url)
+);
+`;
+
 /** Kolejne wersje schematu dopisujemy na końcu tej listy. */
-const MIGRATIONS = [SCHEMA, PLACE_INDEX, OFFER_STATUS, GROUP_ORDER, fixOtodomIds, DESCRIPTIONS, NOTES, UPDATES, GEO];
+const MIGRATIONS = [SCHEMA, PLACE_INDEX, OFFER_STATUS, GROUP_ORDER, fixOtodomIds, DESCRIPTIONS, NOTES, UPDATES, GEO, RELISTING];
 
 export type Db = DatabaseSync;
 

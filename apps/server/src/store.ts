@@ -1,5 +1,5 @@
 import { matchOffer, mergeListings, offerKey, slugify } from "@agg/core";
-import type { Criteria, Geo, Market, PlaceEntry, RawOffer } from "@agg/core";
+import type { Criteria, Geo, Market, OfferPage, OfferRegion, PlaceEntry, RawOffer } from "@agg/core";
 import type { Db } from "./db.ts";
 import { transaction } from "./db.ts";
 
@@ -59,6 +59,24 @@ export interface Check {
   okAt: number | null;
   snapshot: Snapshot | null;
   gone: boolean;
+  /** Od kiedy trwa obserwacja usuniętego ogłoszenia. */
+  goneSince: number | null;
+  /** Kiedy ostatnio szukaliśmy domu pod nowym adresem. */
+  searchedAt: number | null;
+}
+
+/** Jak długo obserwujemy usunięte ogłoszenie. */
+export const WATCH_MS = 30 * 24 * 3600_000;
+
+/** Ogłoszenie, które może być usuniętym domem wystawionym ponownie. */
+export interface Relisted {
+  source: string;
+  url: string;
+  title: string;
+  price: number | null;
+  areaM2: number | null;
+  imageUrl: string | null;
+  sameText: boolean;
 }
 
 /** Ogłoszenie domu zapisanego w którejś grupie. */
@@ -89,6 +107,42 @@ export function createStore(db: Db) {
 
   const noteOf = (offerId: number): string | null =>
     get("SELECT note FROM offer_notes WHERE offer_id = ?", offerId)?.note ?? null;
+
+  const isGone = (url: string): boolean => get("SELECT 1 FROM listing_checks WHERE url = ? AND gone = 1", url) != null;
+
+  /** Bez usuniętych ogłoszeń, które na swoim portalu mają już następcę. */
+  function current<T extends { source: string; url: string }>(listings: T[]): T[] {
+    const alive = new Set(listings.filter((l) => !isGone(l.url)).map((l) => l.source));
+    return listings.filter((l) => !alive.has(l.source) || !isGone(l.url));
+  }
+
+  /** Portale, na których z ofertą nie ma już żadnego działającego ogłoszenia, bo zniknęły. */
+  function goneSources(offerId: number): string[] {
+    return [...new Set(current(listingsFor(offerId)).filter((l) => isGone(l.url)).map((l) => l.source))];
+  }
+
+  /** Do kiedy obserwujemy usunięte ogłoszenia oferty; `null`, gdy żadne nie zniknęło. */
+  function watchUntil(offerId: number): number | null {
+    if (!goneSources(offerId).length) return null;
+    const since = get(
+      "SELECT max(c.gone_since) AS at FROM listings l JOIN listing_checks c ON c.url = l.url WHERE l.offer_id = ? AND c.gone = 1",
+      offerId,
+    ).at as number | null;
+    return since == null ? null : since + WATCH_MS;
+  }
+
+  function relisted(offerId: number): Relisted[] {
+    if (!goneSources(offerId).length) return [];
+    return all(
+      `SELECT r.source, r.url, r.same_text, l.title, l.price, l.area_m2, l.image_url
+       FROM relisted r JOIN listings l ON l.source = r.source AND l.url = r.url
+       WHERE r.offer_id = ? AND r.rejected = 0 AND l.offer_id <> r.offer_id
+       GROUP BY r.url ORDER BY r.same_text DESC, r.found_at DESC`, offerId,
+    ).map((r) => ({
+      source: r.source, url: r.url, title: r.title, price: r.price, areaM2: r.area_m2, imageUrl: r.image_url,
+      sameText: r.same_text === 1,
+    }));
+  }
 
   /**
    * Najdokładniejszy punkt z ogłoszeń domu: najpierw z ulicą, potem o mniejszym promieniu.
@@ -297,6 +351,8 @@ export function createStore(db: Db) {
         run("DELETE FROM offer_notes WHERE offer_id IN (?, ?)", a, b);
         if (note) run("INSERT INTO offer_notes VALUES (?, ?)", keep, note);
         run("UPDATE offer_changes SET offer_id = ? WHERE offer_id = ?", keep, drop);
+        run("UPDATE OR IGNORE relisted SET offer_id = ? WHERE offer_id = ?", keep, drop);
+        run("DELETE FROM relisted WHERE offer_id = ?", drop);
         run("UPDATE OR IGNORE search_offers SET offer_id = ? WHERE offer_id = ?", keep, drop);
         run("DELETE FROM search_offers WHERE offer_id = ?", drop);
       });
@@ -315,12 +371,15 @@ export function createStore(db: Db) {
     offer(offerId: number): Offer | null {
       const listings = listingsFor(offerId);
       if (!listings.length) return null;
-      const { source: _source, url: _url, ...fields } = mergeListings(listings);
+      const shown = current(listings);
+      // dane bierzemy z działających ogłoszeń; usunięte liczą się dopiero, gdy innych nie ma
+      const alive = shown.filter((l) => !isGone(l.url));
+      const { source: _source, url: _url, ...fields } = mergeListings(alive.length ? alive : shown);
       return {
         ...fields,
         id: offerId,
         // portal potrafi podać to samo ogłoszenie pod dwoma identyfikatorami
-        listings: [...new Map(listings.map((l) => [l.url, { source: l.source, url: l.url, price: l.price }])).values()],
+        listings: [...new Map(shown.map((l) => [l.url, { source: l.source, url: l.url, price: l.price }])).values()],
         missing: [],
         isNew: false,
         foundAt: 0,
@@ -399,7 +458,7 @@ export function createStore(db: Db) {
         title: r.title as string,
         image: r.image_file ? `/api/images/${r.image_file}` : (r.image_url as string | null),
         price: r.price as number | null,
-        links: JSON.parse(r.links) as { source: string; url: string }[],
+        links: current(JSON.parse(r.links) as { source: string; url: string }[]),
         status: statusOf(r.offer_id),
         note: noteOf(r.offer_id),
         geo: offerGeo(r.offer_id),
@@ -409,10 +468,9 @@ export function createStore(db: Db) {
           "SELECT max(c.ok_at) AS at FROM listings l JOIN listing_checks c ON c.url = l.url WHERE l.offer_id = ?", r.offer_id,
         ).at as number | null,
         /** Portale, z których ogłoszenie zniknęło. */
-        gone: all(
-          "SELECT DISTINCT l.source FROM listings l JOIN listing_checks c ON c.url = l.url WHERE l.offer_id = ? AND c.gone = 1",
-          r.offer_id,
-        ).map((x) => x.source as string),
+        gone: goneSources(r.offer_id),
+        watchUntil: watchUntil(r.offer_id),
+        relisted: relisted(r.offer_id),
         /** Nieprzeczytane zmiany. */
         changes: all("SELECT text FROM offer_changes WHERE offer_id = ? AND seen = 0 ORDER BY id", r.offer_id)
           .map((x) => x.text as string),
@@ -431,11 +489,82 @@ export function createStore(db: Db) {
     },
     check(url: string): Check | null {
       const r = get("SELECT * FROM listing_checks WHERE url = ?", url);
-      return r ? { checkedAt: r.checked_at, okAt: r.ok_at, snapshot: r.snapshot && JSON.parse(r.snapshot), gone: r.gone === 1 } : null;
+      return r
+        ? {
+            checkedAt: r.checked_at, okAt: r.ok_at, snapshot: r.snapshot && JSON.parse(r.snapshot), gone: r.gone === 1,
+            goneSince: r.gone_since, searchedAt: r.searched_at,
+          }
+        : null;
     },
-    saveCheck(url: string, c: Check) {
-      run("INSERT OR REPLACE INTO listing_checks VALUES (?, ?, ?, ?, ?)",
-        url, c.checkedAt, c.okAt, c.snapshot && JSON.stringify(c.snapshot), Number(c.gone));
+    saveCheck(url: string, c: Omit<Check, "searchedAt">) {
+      run(
+        `INSERT INTO listing_checks (url, checked_at, ok_at, snapshot, gone, gone_since) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (url) DO UPDATE SET checked_at = excluded.checked_at, ok_at = excluded.ok_at,
+           snapshot = excluded.snapshot, gone = excluded.gone, gone_since = excluded.gone_since,
+           searched_at = CASE WHEN excluded.gone = 1 THEN searched_at END`,
+        url, c.checkedAt, c.okAt, c.snapshot && JSON.stringify(c.snapshot), Number(c.gone), c.goneSince,
+      );
+    },
+    goneSources,
+    markSearched(url: string, at: number) {
+      run("UPDATE listing_checks SET searched_at = ? WHERE url = ?", at, url);
+    },
+    /** „Obserwuj dalej”: okres liczy się od nowa. */
+    restartWatch(offerId: number, now = Date.now()) {
+      run(`UPDATE listing_checks SET gone_since = ?, searched_at = NULL
+           WHERE gone = 1 AND url IN (SELECT url FROM listings WHERE offer_id = ?)`, now, offerId);
+    },
+
+    // --- dom pod nowym adresem ---
+    relisted,
+    /** Czy to ogłoszenie już proponowaliśmy (także odrzucone). */
+    knowsRelisted(offerId: number, url: string): boolean {
+      return get("SELECT 1 FROM relisted WHERE offer_id = ? AND url = ?", offerId, url) != null;
+    },
+    addRelisted(offerId: number, source: string, url: string, sameText: boolean) {
+      run("INSERT OR IGNORE INTO relisted (offer_id, source, url, found_at, same_text) VALUES (?, ?, ?, ?, ?)",
+        offerId, source, url, Date.now(), Number(sameText));
+    },
+    rejectRelisted(offerId: number, url: string) {
+      run("UPDATE relisted SET rejected = 1 WHERE offer_id = ? AND url = ?", offerId, url);
+    },
+    /** Usuwa nierozstrzygnięte propozycje: wszystkie albo z jednego portalu. Odrzucone pamiętamy. */
+    clearRelisted(offerId: number, source: string | null = null) {
+      run("DELETE FROM relisted WHERE offer_id = ?1 AND rejected = 0 AND (?2 IS NULL OR source = ?2)", offerId, source);
+    },
+    /** Region z opisów miejsc na listach, gdy strony ogłoszenia nie da się już przeczytać. */
+    region(offerId: number): OfferRegion | null {
+      const listings = listingsFor(offerId);
+      for (const l of listings) {
+        const saved = get("SELECT locality, voivodeship, county FROM listing_regions WHERE url = ?", l.url);
+        if (saved) return { ...saved };
+      }
+      // Otodom: „Wieś, Gmina, powiat, województwo” albo „Dzielnica, Miasto, województwo”
+      const parse = (location: string): OfferRegion | null => {
+        const parts = location.split(",").map((p) => p.trim());
+        if (parts.length < 3) return null;
+        const long = parts.length > 3;
+        return {
+          locality: long ? parts[0]! : parts.at(-2)!, voivodeship: slugify(parts.at(-1)!), county: long ? slugify(parts.at(-2)!) : null,
+        };
+      };
+      const locations = listings.flatMap((l) => (l.location ? [l.location] : []));
+      const full = locations.map(parse).find(Boolean);
+      if (full) return full;
+      const locality = locations[0]?.split(",")[0]!.trim();
+      if (!locality) return null;
+      // sama nazwa: region bierzemy od innych ogłoszeń z tej miejscowości
+      const near = all("SELECT location FROM listings WHERE location LIKE ? || ',%'", locality)
+        .map((r) => parse(r.location)).find(Boolean);
+      return near ? { ...near, locality } : null;
+    },
+    /** Zapamiętuje to, czego nie będzie skąd wziąć, gdy strona zniknie. */
+    savePage(url: string, page: OfferPage) {
+      this.saveGeo(url, page.geo ?? null);
+      if (page.region) {
+        run("INSERT OR REPLACE INTO listing_regions VALUES (?, ?, ?, ?)",
+          url, page.region.locality, page.region.voivodeship, page.region.county);
+      }
     },
     /** Żeby wyniki wyszukiwań pokazywały to samo co karty. */
     updateListingPrice(url: string, price: number | null) {

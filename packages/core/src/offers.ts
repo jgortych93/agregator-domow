@@ -78,3 +78,19 @@ export function similarity(a: Comparable, b: Comparable): number | null {
   const rooms = a.rooms != null && b.rooms != null && !sameRooms ? 0.05 : 0;
   return price + area + Math.min(plot ?? 0, 0.2) + rooms;
 }
+
+/**
+ * Czy nowe ogłoszenie może być usuniętym domem wystawionym ponownie; im mniejsza liczba, tym bliżej.
+ * Cena mogła w międzyczasie spaść, za to dom i działka się nie zmieniają. To też tylko podpowiedź.
+ */
+export function relistScore(old: Comparable, next: Comparable): number | null {
+  if (!old.areaM2 || !next.areaM2) return null;
+  const price = old.price && next.price ? (next.price - old.price) / old.price : 0;
+  const area = Math.abs(old.areaM2 - next.areaM2) / old.areaM2;
+  const plot = old.plotM2 && next.plotM2 ? Math.abs(old.plotM2 - next.plotM2) / old.plotM2 : 0;
+  const sameRooms = old.rooms != null && old.rooms === next.rooms;
+  // ta sama cena: portal mógł podać metraż całkowity zamiast użytkowego
+  const areaLimit = old.price && Math.abs(price) <= 0.005 && sameRooms ? 0.2 : 0.05;
+  if (price < -0.2 || price > 0.1 || area > areaLimit || plot > 0.05) return null;
+  return Math.abs(price) + area + plot + (old.rooms != null && next.rooms != null && !sameRooms ? 0.05 : 0);
+}

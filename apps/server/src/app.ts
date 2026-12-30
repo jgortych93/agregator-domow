@@ -2,7 +2,7 @@ import { createReadStream, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
-import { STATUSES, UnknownPlaceError } from "@agg/core";
+import { PRIORITY, STATUSES, UnknownPlaceError } from "@agg/core";
 import type { Criteria, Http, Source } from "@agg/core";
 import { createHttp } from "@agg/sources";
 import type { Fetch } from "@agg/sources";
@@ -72,7 +72,7 @@ export function createApp(options: AppOptions) {
   const runner = createRunner(store, sources, https);
   const directory = createDirectory(store, sources, https);
   const elsewhere = createElsewhere(store, sources, https, directory);
-  const updates = createUpdates(store, sources, https, imageDir, fetchFn, checkAgeMs);
+  const updates = createUpdates(store, sources, https, elsewhere, imageDir, fetchFn, checkAgeMs);
   // removeAdditional: false, żeby literówka w polu dawała błąd zamiast znikać po cichu
   const app = Fastify({ ajv: { customOptions: { removeAdditional: false, coerceTypes: false } } });
 
@@ -269,6 +269,39 @@ export function createApp(options: AppOptions) {
     store.moveItem(num(req, "id"), to.id, num(req, "offerId"));
     return {};
   });
+
+  // --- usunięte oferty ---
+  app.post("/api/offers/:id/watch", async (req) => {
+    const offerId = must(store.offer(num(req, "id")), "oferta").id;
+    store.restartWatch(offerId);
+    void updates.start();
+    return {};
+  });
+  // „to ten dom” dołącza nowe ogłoszenie do oferty, „to nie to” chowa propozycję na stałe
+  app.post(
+    "/api/offers/:id/relisted", body({ url: { type: "string", maxLength: 2000 }, accept: { type: "boolean" } }, ["url", "accept"]),
+    async (req: any) => {
+      const offerId = must(store.offer(num(req, "id")), "oferta").id;
+      const found = must(store.relisted(offerId).find((r) => r.url === req.body.url), "propozycja");
+      if (!req.body.accept) {
+        store.rejectRelisted(offerId, found.url);
+        return { offerId };
+      }
+      store.clearRelisted(offerId, found.source);
+      const merged = store.mergeOffers(offerId, must(store.offerIdByUrl(found.source, found.url), "ogłoszenie"));
+      // karta pokazuje od razu nowe ogłoszenie, chyba że działa jeszcze ważniejsze
+      const rank = (source: string) => PRIORITY.indexOf(source) >>> 0;
+      const better = store.offer(merged)!.listings
+        .some((l) => !store.check(l.url)?.gone && rank(l.source) < rank(found.source));
+      if (!better) {
+        const imageFile = await saveImage(sources, imageDir, merged, found.imageUrl, fetchFn);
+        store.updateCards(merged, {
+          price: found.price, title: found.title, ...(imageFile ? { imageUrl: found.imageUrl!, imageFile } : {}),
+        });
+      }
+      return { offerId: merged };
+    },
+  );
 
   // --- zmiany w zapisanych ofertach ---
   app.post("/api/refresh", async (_req, reply) => {
