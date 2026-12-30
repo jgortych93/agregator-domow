@@ -2,7 +2,7 @@
 
 > Ten projekt to vibe coding z Claude.
 
-Lokalna aplikacja do przeszukiwania ofert domów na sprzedaż w Otodom, OLX i Adresowo, z własnymi grupami ofert.
+Lokalna aplikacja do przeszukiwania ofert domów na sprzedaż w Otodom, OLX, Gratce i Adresowo, z własnymi grupami ofert.
 Projekt i decyzje: [PROJEKT.md](PROJEKT.md).
 
 ## Jak to wygląda
@@ -45,6 +45,14 @@ Potem otwórz <http://localhost:8787>. Wymaga Node.js 24 lub nowszego (`~/.local
 2. Ustaw kryteria i kliknij „Szukaj”.
 3. Przyciskiem „Dodaj do grupy” zapisuj ciekawe oferty.
 
+### Gratka
+
+- Miejsca zapisane przed dodaniem Gratki dostają ją same przy najbliższym wyszukiwaniu, o ile portal ma dokładnie to
+  samo miejsce.
+- Filtry w adresie portal zamyka dla automatów (poza rynkiem, który ma osobne listy), więc kryteria sprawdza
+  aplikacja. Z jednego miejsca pobiera najwyżej 10 stron.
+- Lista wyników nie podaje powierzchni działki. Zna ją dopiero strona ogłoszenia, czytana dla ofert w grupach.
+
 ## Dane
 
 Baza i zapisane zdjęcia są w folderze `data/` (poza gitem). Kopia tego folderu to pełna kopia zapasowa.
@@ -64,7 +72,7 @@ Nowy portal to nowy plik w `packages/sources/src/` i wpis w `packages/sources/sr
 ## Uwaga o portalach
 
 Narzędzie jest do prywatnego użytku. Regulaminy portali ograniczają automatyczne pobieranie i dalsze udostępnianie
-ofert (Adresowo zakazuje botów wprost). Aplikacja pyta rzadko, przy odmowie się zatrzymuje i nie obchodzi blokad.
+ofert (Adresowo zakazuje botów wprost, a Gratka zautomatyzowanego pobierania danych do celów komercyjnych). Aplikacja pyta rzadko, przy odmowie się zatrzymuje i nie obchodzi blokad.
 
 ## Statusy ofert
 
