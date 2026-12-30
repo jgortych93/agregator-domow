@@ -18,8 +18,10 @@ export interface Offer {
 export interface Group { id: number; name: string; count: number; cover: string | null }
 export interface GroupItem {
   offerId: number; title: string; image: string | null; price: number | null; links: Link[]; status: string | null; note: string | null;
-  checkedAt: number | null; gone: string[]; changes: string[];
+  checkedAt: number | null; gone: string[]; changes: string[]; geo: Geo | null;
 }
+export interface Geo { lat: number; lon: number; street: string | null; radius: number | null; fromLocality: boolean }
+export interface Located { offerId: number; geo: Geo | null; notes: string[] }
 export interface Change { id: number; offerId: number; groupId: number; title: string; text: string; at: number }
 export interface Updates { checking: boolean; changes: Change[]; problems: string[] }
 

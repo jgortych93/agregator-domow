@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { DragEvent } from "react";
 import { api, useLoad, zl } from "./api.ts";
 import type { Group, GroupItem, SourceInfo } from "./api.ts";
 import { AddFromLink } from "./AddFromLink.tsx";
+import { MapView } from "./MapView.tsx";
 import { Note } from "./Note.tsx";
 import { StatusPicker } from "./Status.tsx";
 import { ConfirmButton, ErrorBox, Photo } from "./ui.tsx";
@@ -54,6 +55,11 @@ export function GroupPage({ id }: { id: number }) {
   // otwarte edytory notatek: w tym czasie kafelków nie przeciągamy
   const [editing, setEditing] = useState(0);
   const [error, setError] = useState<string>();
+  // świeżo dodane oferty nie mają jeszcze punktu na mapie: serwer doczyta tylko te niesprawdzone
+  const unchecked = group.data?.items.filter((i) => !i.geo && !i.checkedAt).map((i) => i.offerId).join() ?? "";
+  useEffect(() => {
+    if (unchecked) void api("POST", "/api/refresh").catch(() => {});
+  }, [unchecked]);
   const g = group.data;
   if (!g) return <ErrorBox error={group.error} />;
   const others = groups.data?.filter((x) => x.id !== id) ?? [];
@@ -103,7 +109,10 @@ export function GroupPage({ id }: { id: number }) {
   const className = (offerId: number, extra = "") =>
     ["card", extra, dragged === offerId && "dragging", dragged !== undefined && dragged !== offerId && over === offerId && "over"]
       .filter(Boolean).join(" ");
-  const main = (item: GroupItem) => item.links.find((l) => l.source === "otodom")?.url ?? item.links[0]?.url;
+  const page = (item: GroupItem) => `#/oferty/${item.offerId}`;
+  const points = items.flatMap((i) => i.geo
+    ? [{ lat: i.geo.lat, lon: i.geo.lon, status: i.status, title: i.title, text: zl(i.price), href: page(i) }]
+    : []);
 
   const details = (item: GroupItem) => (
     <>
@@ -172,15 +181,22 @@ export function GroupPage({ id }: { id: number }) {
         </div>
       )}
       <ErrorBox error={error} />
+      <div className={items.length ? "with-map" : undefined}>
+      {items.length > 0 && (
+        <aside>
+          <MapView label="Mapa ofert z grupy" points={points} />
+          {points.length < items.length && <p className="hint">Bez położenia na mapie: {items.length - points.length}.</p>}
+        </aside>
+      )}
       {view === "tiles" ? (
         <div className="grid">
           {items.map((item) => (
             <article className={className(item.offerId)} key={item.offerId} data-status={item.status ?? undefined} {...dragProps(item.offerId)}>
-              <a href={main(item)} target="_blank" rel="noreferrer">
+              <a href={page(item)}>
                 <Photo src={item.image} alt={item.title} />
               </a>
               <div className="body">
-                <h3>{item.title}</h3>
+                <h3><a href={page(item)}>{item.title}</a></h3>
                 {details(item)}
               </div>
             </article>
@@ -196,17 +212,18 @@ export function GroupPage({ id }: { id: number }) {
                 <button type="button" className="quiet" aria-label={`Niżej: ${item.title}`} disabled={index === items.length - 1 || order !== undefined}
                   onClick={() => void place(item.offerId, index + 1)}>↓</button>
               </div>
-              <a className="thumb" href={main(item)} target="_blank" rel="noreferrer">
+              <a className="thumb" href={page(item)}>
                 <Photo src={item.image} alt={item.title} />
               </a>
               <div className="body">
-                <h3><a href={main(item)} target="_blank" rel="noreferrer">{item.title}</a></h3>
+                <h3><a href={page(item)}>{item.title}</a></h3>
                 {details(item)}
               </div>
             </article>
           ))}
         </div>
       )}
+      </div>
     </>
   );
 }

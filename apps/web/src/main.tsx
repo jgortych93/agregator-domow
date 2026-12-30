@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { GroupList, GroupPage } from "./Groups.tsx";
+import { OfferPage } from "./OfferPage.tsx";
 import { NewSearch, Results, SearchList } from "./Searches.tsx";
 import { Settings } from "./Settings.tsx";
 import "./style.css";
@@ -28,6 +29,7 @@ function App() {
       <main>
         {page === "wyszukiwania" ? (n ? <Results key={n} id={n} /> : <SearchList />)
           : page === "grupy" ? (n ? <GroupPage key={n} id={n} /> : <GroupList />)
+          : page === "oferty" && n ? <OfferPage key={n} id={n} />
           : page === "ustawienia" ? <Settings />
           : <NewSearch />}
       </main>

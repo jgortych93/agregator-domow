@@ -13,7 +13,6 @@ export function OfferCard({ offer, groups, sources, onChange }: {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const label = (id: string) => sources.find((s) => s.id === id)?.label ?? id;
-  const main = offer.listings.find((l) => l.source === "otodom") ?? offer.listings[0]!;
 
   async function act(fn: () => Promise<unknown>) {
     setBusy(true);
@@ -28,12 +27,12 @@ export function OfferCard({ offer, groups, sources, onChange }: {
 
   return (
     <article className="card" data-status={offer.status ?? undefined}>
-      <a href={main.url} target="_blank" rel="noreferrer" className="cover">
+      <a href={`#/oferty/${offer.id}`} className="cover">
         <Photo src={offer.imageUrl} alt={offer.title} />
         {offer.isNew && <span className="badge">Nowa</span>}
       </a>
       <div className="body">
-        <h3><a href={main.url} target="_blank" rel="noreferrer">{offer.title}</a></h3>
+        <h3><a href={`#/oferty/${offer.id}`}>{offer.title}</a></h3>
         <p className="price">{zl(offer.price)}</p>
         <p>
           {[offer.areaM2 != null && `dom ${m2(offer.areaM2)}`, offer.plotM2 != null && `działka ${m2(offer.plotM2)}`,
