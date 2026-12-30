@@ -63,6 +63,17 @@ struct Located: Decodable {
     let notes: [String]
 }
 
+/// Ogłoszenie, które może być usuniętym domem wystawionym ponownie.
+struct Relisted: Decodable, Hashable {
+    let source: String
+    let url: String
+    let title: String
+    let price: Double?
+    let areaM2: Double?
+    let imageUrl: String?
+    let sameText: Bool
+}
+
 /// Oferta z listy wyników albo z grupy; serwer nazywa w nich część pól inaczej.
 struct Offer: Identifiable {
     let id: Int
@@ -82,6 +93,9 @@ struct Offer: Identifiable {
     var checkedAt: Double?
     var gone: [String] = []
     var changes: [String] = []
+    /// Do kiedy serwer obserwuje usunięte ogłoszenie i co mogło je zastąpić.
+    var watchUntil: Double?
+    var relisted: [Relisted] = []
     /// Na kartach w grupach, gdy serwer zna już położenie.
     var geo: Geo?
 }
@@ -89,7 +103,7 @@ struct Offer: Identifiable {
 extension Offer: Decodable {
     private enum Keys: String, CodingKey {
         case id, offerId, title, image, imageUrl, price, areaM2, plotM2, rooms, location
-        case links, listings, status, note, isNew, groupIds, checkedAt, gone, changes, geo
+        case links, listings, status, note, isNew, groupIds, checkedAt, gone, changes, geo, watchUntil, relisted
     }
 
     init(from decoder: Decoder) throws {
@@ -111,6 +125,8 @@ extension Offer: Decodable {
         gone = try c.decodeIfPresent([String].self, forKey: .gone) ?? []
         changes = try c.decodeIfPresent([String].self, forKey: .changes) ?? []
         geo = try c.decodeIfPresent(Geo.self, forKey: .geo)
+        watchUntil = try c.decodeIfPresent(Double.self, forKey: .watchUntil)
+        relisted = try c.decodeIfPresent([Relisted].self, forKey: .relisted) ?? []
     }
 }
 

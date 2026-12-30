@@ -21,6 +21,18 @@ func goneText(_ offer: Offer) -> String {
     return "Usunięte z: \(offer.gone.map(portalName).joined(separator: ", "))"
 }
 
+func watchEnded(_ offer: Offer) -> Bool {
+    offer.watchUntil.map { $0 / 1000 <= Date.now.timeIntervalSince1970 } ?? false
+}
+
+/// „obserwuję jeszcze 23 dni” albo informacja, że okres minął.
+func watchText(_ until: Double) -> String {
+    let left = until / 1000 - Date.now.timeIntervalSince1970
+    if left <= 0 { return "obserwacja zakończona" }
+    let days = Int((left / 86400).rounded(.up))
+    return days == 1 ? "obserwuję jeszcze 1 dzień" : "obserwuję jeszcze \(days) dni"
+}
+
 extension OfferStatus {
     var color: Color {
         switch self {
@@ -68,7 +80,8 @@ struct OfferRow: View {
                 }
                 Text(facts(offer)).font(.caption).foregroundStyle(.secondary)
                 if !offer.gone.isEmpty {
-                    Text(goneText(offer)).font(.caption.bold()).foregroundStyle(.red)
+                    Text([goneText(offer), offer.watchUntil.map(watchText)].compactMap { $0 }.joined(separator: " · "))
+                        .font(.caption.bold()).foregroundStyle(.red)
                 }
                 ForEach(Array(offer.changes.enumerated()), id: \.offset) { _, change in
                     Text(change).font(.caption.bold()).foregroundStyle(.orange)

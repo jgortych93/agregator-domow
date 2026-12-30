@@ -81,6 +81,29 @@ struct GroupView: View {
                         .listRowInsets(EdgeInsets())
                 }
             }
+            // osobne sekcje, żeby przesuwanie i usuwanie ofert liczyło tylko wiersze z ofertami
+            if items.contains(where: { !$0.relisted.isEmpty }) {
+                Section("Być może wystawione ponownie") {
+                    ForEach(items) { offer in
+                        ForEach(offer.relisted, id: \.url) { found in
+                            RelistedRow(offer: offer, found: found) { accept in
+                                Task { await decide(offer.id, found.url, accept) }
+                            }
+                        }
+                    }
+                }
+            }
+            if items.contains(where: watchEnded) {
+                Section("Obserwacja zakończona") {
+                    ForEach(items.filter(watchEnded)) { offer in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(offer.title).font(.subheadline)
+                            Button("Obserwuj kolejne 30 dni") { Task { await watch(offer.id) } }
+                                .buttonStyle(.bordered)
+                        }
+                    }
+                }
+            }
             ForEach(items) { offer in
                 NavigationLink {
                     OfferView(offer: offer)
@@ -135,6 +158,24 @@ struct GroupView: View {
         }
     }
 
+    private func decide(_ offerId: Int, _ url: String, _ accept: Bool) async {
+        do {
+            let _: Merged = try await API.current.send("POST", "/api/offers/\(offerId)/relisted", Decision(url: url, accept: accept))
+            await load()
+        } catch {
+            self.error = explain(error)
+        }
+    }
+
+    private func watch(_ offerId: Int) async {
+        do {
+            try await API.current.perform("POST", "/api/offers/\(offerId)/watch")
+            await load()
+        } catch {
+            self.error = explain(error)
+        }
+    }
+
     private func saveOrder() async {
         do {
             try await API.current.perform("PUT", "/api/groups/\(groupId)/order", ["offerIds": items.map(\.id)])
@@ -154,5 +195,39 @@ struct GroupView: View {
             await load()
             self.error = explain(error)
         }
+    }
+}
+
+private struct Decision: Encodable {
+    let url: String
+    let accept: Bool
+}
+
+/// Propozycja nowego ogłoszenia w miejsce usuniętego, do potwierdzenia.
+private struct RelistedRow: View {
+    let offer: Offer
+    let found: Relisted
+    let decide: (Bool) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Zamiast: \(offer.title)").font(.caption).foregroundStyle(.secondary)
+            HStack(alignment: .top, spacing: 10) {
+                Thumbnail(path: found.imageUrl)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(found.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                    Text("\(portalName(found.source)) · \(money(found.price))").font(.caption)
+                    if let area = found.areaM2 { Text("dom \(area.formatted()) m²").font(.caption).foregroundStyle(.secondary) }
+                    if found.sameText { Text("taki sam opis").font(.caption.bold()).foregroundStyle(.orange) }
+                }
+            }
+            if let url = URL(string: found.url) { Link("Zobacz ogłoszenie", destination: url).font(.callout) }
+            HStack {
+                Button("To ten dom") { decide(true) }.buttonStyle(.borderedProminent)
+                Button("To nie to") { decide(false) }.buttonStyle(.bordered)
+            }
+        }
+        // kilka przycisków w jednym wierszu: każdy ma reagować osobno
+        .buttonStyle(.borderless)
     }
 }
