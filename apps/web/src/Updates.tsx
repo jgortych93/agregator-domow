@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, useLoad } from "./api.ts";
 import type { Updates as State } from "./api.ts";
 
@@ -7,12 +7,30 @@ const supported = "Notification" in window;
 
 /**
  * Przy otwarciu aplikacji (i powrocie do niej) zleca sprawdzenie zapisanych ofert,
- * pokazuje zmiany i wysyła o nich powiadomienie systemowe.
+ * pokazuje zmiany pod dzwoneczkiem i wysyła o nich powiadomienie systemowe.
  */
-export function Updates() {
+export function NotificationBell() {
   const [checking, setChecking] = useState(false);
   const { data, reload } = useLoad<State>("/api/updates", checking ? 3000 : 60_000);
   const [permission, setPermission] = useState(supported ? Notification.permission : "denied");
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+
+  // lista zamyka się po kliknięciu obok, klawiszem Esc i po przejściu na inną stronę
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    const outside = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) close(); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", key);
+    window.addEventListener("hashchange", close);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", key);
+      window.removeEventListener("hashchange", close);
+    };
+  }, [open]);
 
   useEffect(() => {
     const check = async () => {
@@ -39,29 +57,41 @@ export function Updates() {
     note.onclick = () => { window.focus(); location.hash = `#/grupy/${fresh[0]!.groupId}`; };
   }, [data, permission]);
 
-  if (!changes.length && !data?.checking && !data?.problems.length) return null;
+  const count = changes.length;
   return (
-    <section className="panel" aria-live="polite">
-      {data?.checking && <p className="hint">Sprawdzam zapisane oferty…</p>}
-      {changes.length > 0 && (
-        <>
-          <h2>Zmiany w zapisanych ofertach ({changes.length})</h2>
-          <ul className="preview">
-            {changes.map((c) => <li key={c.id}><a href={`#/grupy/${c.groupId}`}>{c.title}</a>: {c.text}</li>)}
-          </ul>
-          <div className="row">
-            <button type="button" onClick={async () => { await api("POST", "/api/updates/seen", { upTo: changes[0]!.id }); await reload(); }}>
-              Oznacz jako przeczytane
-            </button>
-            {supported && permission === "default" && (
-              <button type="button" className="quiet" onClick={async () => setPermission(await Notification.requestPermission())}>
-                Włącz powiadomienia
+    <div className="bell" ref={root}>
+      <button type="button" aria-expanded={open} title="Powiadomienia"
+        aria-label={count ? `Powiadomienia, nieprzeczytane: ${count}` : "Powiadomienia"} onClick={() => setOpen(!open)}>
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8"
+          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9M10 20a2.2 2.2 0 0 0 4 0" />
+        </svg>
+        {count > 0 && <span className="count" aria-hidden="true">{count > 99 ? "99+" : count}</span>}
+      </button>
+      {open && (
+        <section className="panel dropdown" aria-label="Powiadomienia">
+          <h2>Zmiany w zapisanych ofertach</h2>
+          {data?.checking && <p className="hint">Sprawdzam zapisane oferty…</p>}
+          {count === 0 && !data?.checking && <p className="hint">Nie ma nowych zmian.</p>}
+          {count > 0 && (
+            <>
+              <ul className="preview">
+                {changes.map((c) => <li key={c.id}><a href={`#/grupy/${c.groupId}`}>{c.title}</a>: {c.text}</li>)}
+              </ul>
+              <button type="button" onClick={async () => { await api("POST", "/api/updates/seen", { upTo: changes[0]!.id }); await reload(); }}>
+                Oznacz jako przeczytane
               </button>
-            )}
-          </div>
-        </>
+            </>
+          )}
+          {data?.problems.map((p) => <p key={p} className="hint">{p}</p>)}
+          {supported && permission === "default" && (
+            <button type="button" className="quiet" onClick={async () => setPermission(await Notification.requestPermission())}>
+              Włącz powiadomienia systemowe
+            </button>
+          )}
+          {supported && permission === "denied" && <p className="hint">Powiadomienia systemowe są zablokowane w przeglądarce.</p>}
+        </section>
       )}
-      {data?.problems.map((p) => <p key={p} className="hint">{p}</p>)}
-    </section>
+    </div>
   );
 }

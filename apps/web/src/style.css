@@ -7,6 +7,11 @@ nav { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap:
 nav .brand { font-weight: 700; margin-right: auto; }
 nav a { text-decoration: none; color: var(--muted); padding: 2px 0; }
 nav a[aria-current] { color: var(--text); border-bottom: 2px solid var(--accent); }
+.bell > button { position: relative; display: block; background: transparent; color: var(--text); border: 0; padding: 2px 6px; }
+.bell .count { position: absolute; top: -4px; right: -2px; min-width: 17px; padding: 0 4px; border-radius: 999px; background: var(--bad); color: var(--panel); font-size: 11px; font-weight: 700; line-height: 17px; }
+/* względem nawigacji, więc nie wychodzi poza ekran na telefonie */
+.panel.dropdown { position: absolute; top: calc(100% + 4px); right: 12px; width: min(400px, calc(100% - 24px)); max-height: 70vh; overflow: auto; margin: 0; box-shadow: 0 8px 28px rgb(0 0 0 / .25); }
+.dropdown h2, .dropdown p { margin: 0; }
 main { max-width: 1180px; margin: 0 auto; padding: 16px; }
 h1 { font-size: 22px; margin: 8px 0 14px; }
 h2 { font-size: 17px; margin: 0 0 8px; }
