@@ -13,9 +13,13 @@ Wyniki wyszukiwania: oferty z trzech portali, ten sam dom na jednym kafelku, sta
 
 ![Wyniki wyszukiwania z kafelkami ofert](docs/screeny/wyniki.png)
 
-Grupa ofert: własna kolejność i dodawanie ogłoszenia z linku.
+Grupa ofert: własna kolejność, dodawanie ogłoszenia z linku i mapa z kropkami.
 
-![Grupa „Do obejrzenia”](docs/screeny/grupa.png)
+![Grupa „Do obejrzenia” z mapą](docs/screeny/grupa.png)
+
+Strona oferty z położeniem i opisem:
+
+![Oferta z mapą](docs/screeny/oferta.png)
 
 Formularz wyszukiwania:
 
@@ -93,6 +97,16 @@ listę, dopóki nie oznaczysz ich jako przeczytane.
   jest otwarta. Przy zamkniętej nic nie sprawdza zmian.
 - „Usunięte” oznacza, że portal odpowiedział, że strony nie ma (404 lub 410).
 
+### Mapa
+
+Po kliknięciu w ofertę widać jej położenie, a w grupie mapę z kropkami wszystkich jej ofert. Kropka ma kolor statusu;
+oferty z tego samego miejsca dzielą jedną kropkę z liczbą.
+
+- Położenie pochodzi ze strony ogłoszenia i bywa przybliżone. Gdy brakuje ulicy, punkt oznacza miejscowość.
+- Gdy ogłoszenie zniknęło, zanim je sprawdziliśmy, punkt bierzemy z innych ofert z tej samej miejscowości.
+- W przeglądarce to mapa OpenStreetMap, więc przeglądarka pobiera kafelki oglądanego obszaru z
+  `tile.openstreetmap.org`. Na iOS to Mapy Apple.
+
 ## Wyszukiwanie przez asystenta AI (MCP)
 
 Serwer MCP pozwala napisać asystentowi, czego szukasz, np. „znajdź w Grzędzicach domy do 800 tys., nie do remontu,
@@ -160,7 +174,8 @@ zostają w przeglądarce.
 <p>
   <img src="docs/screeny/ios-start.png" width="260" alt="Ekran wyszukiwań z dzwoneczkiem i licznikiem zmian">
   <img src="docs/screeny/ios-zmiany.png" width="260" alt="Lista zmian w zapisanych ofertach">
-  <img src="docs/screeny/ios-grupa.png" width="260" alt="Grupa ofert ze zmienionymi cenami">
+  <img src="docs/screeny/ios-grupa.png" width="260" alt="Grupa ofert z mapą i zmienionymi cenami">
+  <img src="docs/screeny/ios-oferta.png" width="260" alt="Oferta z położeniem na mapie">
 </p>
 
 Zrzuty z symulatora, na zmyślonych ofertach.
