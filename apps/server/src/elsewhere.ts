@@ -168,7 +168,7 @@ export function createElsewhere(
       const fits = await places(region);
       const criteria: Criteria = {
         placeIds: [],
-        priceMin: base.price == null ? null : Math.floor(base.price * 0.8),
+        priceMin: null, // obniżka może być dowolnie duża
         priceMax: base.price == null ? null : Math.ceil(base.price * 1.1),
         areaMin: Math.floor(base.areaM2 * 0.8), areaMax: Math.ceil(base.areaM2 * 1.2),
       };

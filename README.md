@@ -102,8 +102,8 @@ listę, dopóki nie oznaczysz ich jako przeczytane.
 Ogłoszenie usunięte z portalu aplikacja obserwuje przez 30 dni, raz dziennie:
 
 - sprawdza, czy wróciło pod tym samym adresem,
-- szuka tego samego domu pod nowym: w tej samej miejscowości, z prawie takim samym metrażem i działką, z ceną
-  niższą najwyżej o 20% albo wyższą najwyżej o 10%,
+- szuka tego samego domu pod nowym: w tej samej miejscowości, z prawie takim samym metrażem i działką. Cena może
+  być niższa o dowolną kwotę, a wyższa najwyżej o 10%,
 - znalezione ogłoszenia pokazuje na karcie jako propozycje („To ten dom” / „To nie to”). Po potwierdzeniu karta
   zachowuje status, notatkę i miejsce w grupie, a dalej śledzi nowe ogłoszenie.
 

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { GoneError, relistScore } from "@agg/core";
-import type { RawOffer, Source } from "@agg/core";
+import type { Criteria, RawOffer, Source } from "@agg/core";
 import { createApp } from "../src/app.ts";
 import { openDb } from "../src/db.ts";
 
@@ -18,14 +18,15 @@ const ad = (n: number, over: Partial<RawOffer> = {}): RawOffer => ({
 
 /** Portal, na którym ogłoszenie można usunąć, a potem wystawić dom od nowa. */
 async function start(t: { after(fn: () => void): void }) {
-  const state = { listed: [ad(1)], gone: new Set<string>(), fetched: [] as string[], searches: 0 };
+  const state = { listed: [ad(1)], gone: new Set<string>(), fetched: [] as string[], searches: 0, criteria: null as Criteria | null };
   const source: Source = {
     id: "otodom", label: "Otodom", minDelayMs: 0, pageHosts: /x/, imageHosts: /x/,
     parsePlaceUrl: () => "ref",
     listPlaces: async () => [{
       ref: "grz", name: "Grzędzice", level: "locality", voivodeship: "zachodniopomorskie", county: "stargardzki", commune: null,
     }],
-    search: async () => {
+    search: async (criteria) => {
+      state.criteria = criteria;
       state.searches++;
       return { offers: state.listed, next: null, areaLabel: null, total: state.listed.length };
     },
@@ -67,6 +68,7 @@ async function start(t: { after(fn: () => void): void }) {
 test("ten sam dom: niższa cena tak, inny metraż albo dużo drożej nie", () => {
   const old = { price: 500_000, areaM2: 100, plotM2: 400, rooms: 4 };
   assert.ok(relistScore(old, { ...old, price: 450_000 }) != null);
+  assert.ok(relistScore(old, { ...old, price: 200_000 }) != null);
   assert.equal(relistScore(old, { ...old, price: 600_000 }), null);
   assert.equal(relistScore(old, { ...old, areaM2: 140 }), null);
   assert.equal(relistScore(old, { ...old, plotM2: 900 }), null);
@@ -80,6 +82,8 @@ test("usunięty dom znaleziony pod nowym adresem: propozycja raz, po potwierdzen
   assert.match(gone!, /zniknęło z Otodom/);
   assert.match(found!, /nowym adresem na Otodom \(taki sam opis\): „Dom od nowa”, 480\s000 zł/);
   assert.deepEqual(rest, []);
+  // pytamy portal bez dolnej granicy ceny
+  assert.equal(s.state.criteria!.priceMin, null);
 
   let card = await s.card();
   assert.deepEqual(card.gone, ["otodom"]);
