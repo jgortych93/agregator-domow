@@ -96,6 +96,8 @@ export interface Source {
   id: string;
   label: string;
   minDelayMs: number;
+  /** Portal dodany później: aplikacja sama dopisuje go do miejsc zapisanych wcześniej. */
+  fillPlaces?: boolean;
   /** Domeny, z których wolno pobierać strony i zdjęcia. */
   pageHosts: RegExp;
   imageHosts: RegExp;
