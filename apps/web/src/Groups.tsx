@@ -39,8 +39,10 @@ export function GroupList() {
 
 type View = "tiles" | "list";
 
+const when = (at: number) => new Date(at).toLocaleString("pl-PL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+
 export function GroupPage({ id }: { id: number }) {
-  const group = useLoad<{ id: number; name: string; items: GroupItem[] }>(`/api/groups/${id}/items`);
+  const group = useLoad<{ id: number; name: string; items: GroupItem[] }>(`/api/groups/${id}/items`, 5000);
   const groups = useLoad<Group[]>("/api/groups");
   const sources = useLoad<SourceInfo[]>("/api/sources");
   const [renaming, setRenaming] = useState<string>();
@@ -105,7 +107,16 @@ export function GroupPage({ id }: { id: number }) {
 
   const details = (item: GroupItem) => (
     <>
-      <p className="hint">{zl(item.price)} <small>(przy dodaniu)</small></p>
+      <p className="price">
+        {zl(item.price)}{" "}
+        <small className="hint">{item.checkedAt ? `sprawdzono ${when(item.checkedAt)}` : "jeszcze nie sprawdzono"}</small>
+      </p>
+      {item.gone.length > 0 && (
+        <p className="error">
+          {item.links.every((l) => item.gone.includes(l.source)) ? "Ogłoszenie usunięte" : `Usunięte z: ${item.gone.map(label).join(", ")}`}
+        </p>
+      )}
+      {item.changes.map((c, i) => <p key={i} className="change">{c}</p>)}
       <p className="links">{item.links.map((l) => <a key={l.url} href={l.url} target="_blank" rel="noreferrer">{label(l.source)} ↗</a>)}</p>
       <Note offerId={item.offerId} note={item.note} onChange={group.reload}
         onEditing={(on) => setEditing((n) => n + (on ? 1 : -1))} />

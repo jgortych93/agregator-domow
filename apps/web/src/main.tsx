@@ -4,6 +4,7 @@ import { GroupList, GroupPage } from "./Groups.tsx";
 import { NewSearch, Results, SearchList } from "./Searches.tsx";
 import { Settings } from "./Settings.tsx";
 import "./style.css";
+import { Updates } from "./Updates.tsx";
 
 const TABS = [["szukaj", "Szukaj"], ["wyszukiwania", "Zapisane"], ["grupy", "Grupy"], ["ustawienia", "Ustawienia"]] as const;
 
@@ -24,6 +25,7 @@ function App() {
         {TABS.map(([path, label]) => <a key={path} href={`#/${path}`} aria-current={page === path ? "page" : undefined}>{label}</a>)}
       </nav>
       <main>
+        <Updates />
         {page === "wyszukiwania" ? (n ? <Results key={n} id={n} /> : <SearchList />)
           : page === "grupy" ? (n ? <GroupPage key={n} id={n} /> : <GroupList />)
           : page === "ustawienia" ? <Settings />

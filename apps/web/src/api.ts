@@ -16,7 +16,12 @@ export interface Offer {
   status: string | null; note: string | null;
 }
 export interface Group { id: number; name: string; count: number; cover: string | null }
-export interface GroupItem { offerId: number; title: string; image: string | null; price: number | null; links: Link[]; status: string | null; note: string | null }
+export interface GroupItem {
+  offerId: number; title: string; image: string | null; price: number | null; links: Link[]; status: string | null; note: string | null;
+  checkedAt: number | null; gone: string[]; changes: string[];
+}
+export interface Change { id: number; offerId: number; groupId: number; title: string; text: string; at: number }
+export interface Updates { checking: boolean; changes: Change[]; problems: string[] }
 
 export async function api<T = unknown>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {

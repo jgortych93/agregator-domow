@@ -69,6 +69,8 @@ button.add-note { font-size: 13px; padding: 3px 9px; }
 .badge { position: absolute; top: 8px; left: 8px; background: var(--accent); color: var(--accent-text); border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 600; }
 .badge.inline { position: static; }
 .price { font-weight: 700; font-size: 17px; }
+.price small { font-weight: 400; font-size: 12px; }
+.change { color: var(--warn); font-size: 13px; font-weight: 600; }
 .hint { color: var(--muted); margin: 0; }
 .missing { color: var(--warn); font-size: 13px; }
 .links { display: flex; flex-wrap: wrap; gap: 10px; }
