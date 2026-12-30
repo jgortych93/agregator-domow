@@ -2,9 +2,6 @@ import SwiftUI
 
 struct GroupsView: View {
     let refresh: Int
-    let changes: [Change]
-    let checking: Bool
-    let markSeen: () -> Void
     @State private var groups: [OfferGroup] = []
     @State private var error: String?
     @State private var naming = false
@@ -13,26 +10,9 @@ struct GroupsView: View {
     var body: some View {
         List {
             ErrorText(message: error)
-            if checking {
-                HStack {
-                    ProgressView()
-                    Text("Sprawdzam zapisane oferty…")
-                }
-            }
-            if !changes.isEmpty {
-                Section("Zmiany w zapisanych ofertach") {
-                    ForEach(changes) { change in
-                        VStack(alignment: .leading) {
-                            Text(change.title).font(.subheadline.weight(.semibold))
-                            Text(change.text).font(.caption)
-                        }
-                    }
-                    Button("Oznacz jako przeczytane", action: markSeen)
-                }
-            }
             ForEach(groups) { group in
                 NavigationLink {
-                    GroupView(groupId: group.id, name: group.name, refresh: refresh, checking: checking)
+                    GroupView(groupId: group.id, name: group.name, refresh: refresh)
                 } label: {
                     HStack {
                         Thumbnail(path: group.cover)
@@ -83,7 +63,7 @@ struct GroupView: View {
     let groupId: Int
     let name: String
     let refresh: Int
-    let checking: Bool
+    @Environment(UpdatesModel.self) private var updates
     @State private var items: [Offer] = []
     @State private var error: String?
     @State private var adding = false
@@ -118,7 +98,7 @@ struct GroupView: View {
         }
         .refreshable { await load() }
         // ponownie po powrocie do aplikacji i po zakończeniu sprawdzania
-        .task(id: "\(refresh)-\(checking)") { await load() }
+        .task(id: "\(refresh)-\(updates.checking)-\(updates.version)") { await load() }
     }
 
     private func load() async {
