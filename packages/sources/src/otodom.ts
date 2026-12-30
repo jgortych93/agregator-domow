@@ -1,6 +1,6 @@
 import { otodomId } from "@agg/core";
 import type { Criteria, Http, OfferPage, PlaceEntry, PlaceLevel, RawOffer, SearchPage, Source } from "@agg/core";
-import { num, parseUrl, plainText, setParam, unreadable } from "./util.ts";
+import { geoOf, num, parseUrl, plainText, setParam, unreadable } from "./util.ts";
 
 const ORIGIN = "https://www.otodom.pl";
 const ROOMS: Record<string, number> = {
@@ -132,6 +132,8 @@ export function parseOffer(html: string, url: string): OfferPage {
   const locality = at("city_or_village")?.name;
   const voivodeship = at("voivodeship")?.id;
   const market = value("market");
+  const point = ad.location?.coordinates;
+  const street = ad.location?.address?.street;
   return {
     offer: {
       sourceId: otodomId(url) ?? String(ad.id),
@@ -150,6 +152,7 @@ export function parseOffer(html: string, url: string): OfferPage {
     region: locality && voivodeship
       ? { locality, voivodeship, county: at("county")?.id.split("/").at(-1) ?? null }
       : null,
+    geo: geoOf(point?.latitude, point?.longitude, street?.name ?? street, ad.location?.mapDetails?.radius),
     description: plainText(ad.description),
   };
 }

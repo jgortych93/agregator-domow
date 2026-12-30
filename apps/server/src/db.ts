@@ -140,8 +140,13 @@ CREATE TABLE offer_changes (
 );
 `;
 
+/** Położenie ze stron ogłoszeń, po adresie; puste współrzędne: strona ich nie podała. */
+const GEO = `
+CREATE TABLE listing_geo (url TEXT PRIMARY KEY, lat REAL, lon REAL, street TEXT, radius REAL);
+`;
+
 /** Kolejne wersje schematu dopisujemy na końcu tej listy. */
-const MIGRATIONS = [SCHEMA, PLACE_INDEX, OFFER_STATUS, GROUP_ORDER, fixOtodomIds, DESCRIPTIONS, NOTES, UPDATES];
+const MIGRATIONS = [SCHEMA, PLACE_INDEX, OFFER_STATUS, GROUP_ORDER, fixOtodomIds, DESCRIPTIONS, NOTES, UPDATES, GEO];
 
 export type Db = DatabaseSync;
 

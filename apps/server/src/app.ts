@@ -197,6 +197,10 @@ export function createApp(options: AppOptions) {
     return {};
   });
 
+  app.get("/api/offers/:id", async (req) => must(store.offer(num(req, "id")), "oferta"));
+  // POST, bo brakujące położenie pobieramy z portalu
+  app.post("/api/offers/:id/location", async (req) => must(await elsewhere.locate(num(req, "id")), "oferta"));
+
   // --- statusy i notatki ofert ---
   const statusSchema = { enum: [...STATUSES.map((s) => s.id), null] };
   app.put("/api/offers/:id/status", body({ status: statusSchema }, ["status"]), async (req: any) => {

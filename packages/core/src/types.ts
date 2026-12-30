@@ -74,9 +74,20 @@ export interface OfferRegion {
   county: string | null;
 }
 
+/** Punkt z mapy na stronie ogłoszenia. */
+export interface Geo {
+  lat: number;
+  lon: number;
+  /** Ulica, gdy ogłoszenie ją podaje. */
+  street: string | null;
+  /** Z jaką dokładnością portal pokazuje punkt, w metrach; `null`, gdy tego nie mówi. */
+  radius: number | null;
+}
+
 export interface OfferPage {
   offer: RawOffer;
   region: OfferRegion | null;
+  geo?: Geo | null;
   /** Opis ze strony ogłoszenia, sam tekst. */
   description?: string | null;
 }

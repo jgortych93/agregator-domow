@@ -1,7 +1,7 @@
 import * as cheerio from "cheerio";
 import { slugify, UnknownPlaceError } from "@agg/core";
 import type { Http, OfferPage, PlaceEntry, PlaceTarget, RawOffer, SearchPage, Source } from "@agg/core";
-import { num, parseUrl, plainText, unreadable } from "./util.ts";
+import { geoOf, num, parseUrl, plainText, unreadable } from "./util.ts";
 
 const ORIGIN = "https://adresowo.pl";
 
@@ -164,11 +164,15 @@ export function parseOffer(html: string, url: string): OfferPage {
   const meta = (p: string) => clean($(`meta[property="${p}"]`).attr("content")?.replace(/&sup2;/g, "²") ?? "");
   let price: number | null = null;
   let street = "";
+  let point: any = null;
   for (const script of $('script[type="application/ld+json"]').toArray()) {
     try {
       for (const node of JSON.parse($(script).text())["@graph"] ?? []) {
         if (node["@type"] === "Offer") price = num(node.price);
-        if (node["@type"] === "Place") street = String(node.address?.streetAddress ?? "").split(",")[0]!;
+        if (node["@type"] === "Place") {
+          street = String(node.address?.streetAddress ?? "").split(",")[0]!;
+          point = node.geo;
+        }
       }
     } catch {
       // uszkodzony blok pomijamy
@@ -201,6 +205,8 @@ export function parseOffer(html: string, url: string): OfferPage {
       imageUrl: meta("og:image") || null,
     },
     region: { locality: locality.name, voivodeship: VOIVODESHIP_PAGES[code]!, county: county ? slugify(county) : null },
+    geo: geoOf(point?.latitude, point?.longitude, /^(ul|al|pl|os)\./.test(street) ? street : null,
+      html.match(/re\.geo\.radius = (\d+)/)?.[1]),
     // og:description to tylko skrót z parametrów; pełny opis jest w treści strony
     description: plainText($("#description").html()),
   };

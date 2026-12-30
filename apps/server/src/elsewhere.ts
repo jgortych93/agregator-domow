@@ -2,7 +2,7 @@ import { BlockedError, otodomId, similarity } from "@agg/core";
 import type { Criteria, Http, OfferRegion, RawOffer, Source } from "@agg/core";
 import type { createDirectory } from "./directory.ts";
 import { BLOCK_PAUSE_MS } from "./runner.ts";
-import type { Store } from "./store.ts";
+import type { OfferGeo, Store } from "./store.ts";
 
 /** Ile stron wyników przejrzeć na portalu, szukając tego samego domu. */
 const MAX_PAGES = 3;
@@ -34,6 +34,12 @@ export interface ElsewhereResult {
   /** Portale dołączone od razu, bo ogłoszenie wskazuje ten sam dom. */
   merged: string[];
   candidates: Candidate[];
+  notes: string[];
+}
+
+export interface Located {
+  offerId: number;
+  geo: OfferGeo | null;
   notes: string[];
 }
 
@@ -69,10 +75,11 @@ export function createElsewhere(
     }
   }
 
-  /** Pobiera stronę ogłoszenia; przy okazji zapamiętuje opis. */
+  /** Pobiera stronę ogłoszenia; przy okazji zapamiętuje opis i położenie. */
   async function page(source: Source, url: string) {
     const full = await guarded(source, () => source.fetchOffer!(url, https.get(source.id)!));
     if (full.description) store.saveDescription(url, full.description);
+    store.saveGeo(url, full.geo ?? null);
     return full;
   }
 
@@ -112,6 +119,30 @@ export function createElsewhere(
       }
       await followOriginal(offer);
       return store.saveListing(found.source.id, offer);
+    },
+
+    /** Położenie domu na mapie; portal pytamy tylko wtedy, gdy jeszcze go nie znamy. */
+    async locate(offerId: number): Promise<Located | null> {
+      const offer = store.offer(offerId);
+      if (!offer) return null;
+      const notes: string[] = [];
+      for (const listing of offer.listings) {
+        const known = store.offerGeo(offerId);
+        if (known && !known.fromLocality) break;
+        const source = sources.find((s) => s.id === listing.source);
+        if (!source?.fetchOffer || store.hasGeo(listing.url) || store.check(listing.url)?.gone) continue;
+        const reason = usable(source);
+        if (reason) {
+          notes.push(reason);
+          continue;
+        }
+        try {
+          await page(source, listing.url);
+        } catch (e) {
+          notes.push((e as Error).message);
+        }
+      }
+      return { offerId, geo: store.offerGeo(offerId), notes };
     },
 
     /** Opis domu z jednego z jego ogłoszeń; zapamiętany nie wymaga zapytania do portalu. */

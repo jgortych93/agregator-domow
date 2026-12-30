@@ -88,6 +88,7 @@ export function createUpdates(
     }
 
     if (now.description) store.saveDescription(url, now.description);
+    store.saveGeo(url, page.geo ?? null);
     store.updateListingPrice(url, now.price);
     store.saveCheck(url, { checkedAt: Date.now(), okAt: Date.now(), snapshot: now, gone: false });
   }

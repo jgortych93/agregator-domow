@@ -1,5 +1,5 @@
 import { matchOffer, mergeListings, offerKey, slugify } from "@agg/core";
-import type { Criteria, Market, PlaceEntry, RawOffer } from "@agg/core";
+import type { Criteria, Geo, Market, PlaceEntry, RawOffer } from "@agg/core";
 import type { Db } from "./db.ts";
 import { transaction } from "./db.ts";
 
@@ -69,6 +69,12 @@ export interface SavedListing {
   price: number | null;
 }
 
+/** Położenie domu na mapie. */
+export interface OfferGeo extends Geo {
+  /** Ogłoszenie nie dało punktu: to środek innych ofert z tej samej miejscowości. */
+  fromLocality: boolean;
+}
+
 export function createStore(db: Db) {
   const all = (sql: string, ...args: any[]) => db.prepare(sql).all(...args) as any[];
   const get = (sql: string, ...args: any[]) => db.prepare(sql).get(...args) as any;
@@ -83,6 +89,26 @@ export function createStore(db: Db) {
 
   const noteOf = (offerId: number): string | null =>
     get("SELECT note FROM offer_notes WHERE offer_id = ?", offerId)?.note ?? null;
+
+  /**
+   * Najdokładniejszy punkt z ogłoszeń domu: najpierw z ulicą, potem o mniejszym promieniu.
+   * Gdy żadne go nie ma (np. zniknęło), bierzemy punkt innych ofert z tej samej miejscowości.
+   */
+  function offerGeo(offerId: number): OfferGeo | null {
+    const own = get(
+      `SELECT g.lat, g.lon, g.street, g.radius FROM listings l JOIN listing_geo g ON g.url = l.url
+       WHERE l.offer_id = ? AND g.lat IS NOT NULL
+       ORDER BY g.street IS NULL, coalesce(g.radius, 0), l.source DESC LIMIT 1`, offerId,
+    );
+    if (own) return { lat: own.lat, lon: own.lon, street: own.street, radius: own.radius, fromLocality: false };
+    const locality = listingsFor(offerId).map((l) => l.location?.split(",")[0]!.trim()).find(Boolean);
+    if (!locality) return null;
+    const near = get(
+      `SELECT avg(g.lat) AS lat, avg(g.lon) AS lon FROM listings l JOIN listing_geo g ON g.url = l.url
+       WHERE g.lat IS NOT NULL AND (l.location = ?1 OR l.location LIKE ?1 || ',%')`, locality,
+    );
+    return near.lat == null ? null : { lat: near.lat, lon: near.lon, street: null, radius: null, fromLocality: true };
+  }
 
   /** Nowa pozycja w grupie trafia na początek. */
   const topPosition = (groupId: number): number =>
@@ -337,6 +363,17 @@ export function createStore(db: Db) {
       run("INSERT OR REPLACE INTO descriptions VALUES (?, ?, ?)", url, text, Date.now());
     },
 
+    // --- położenie ---
+    /** Czy strona tego ogłoszenia była już czytana pod kątem położenia. */
+    hasGeo(url: string): boolean {
+      return get("SELECT 1 FROM listing_geo WHERE url = ?", url) != null;
+    },
+    saveGeo(url: string, geo: Geo | null) {
+      run("INSERT OR REPLACE INTO listing_geo VALUES (?, ?, ?, ?, ?)",
+        url, geo?.lat ?? null, geo?.lon ?? null, geo?.street ?? null, geo?.radius ?? null);
+    },
+    offerGeo,
+
     // --- grupy ---
     groups() {
       return all("SELECT * FROM bookmark_groups ORDER BY name COLLATE NOCASE").map((g) => {
@@ -365,6 +402,7 @@ export function createStore(db: Db) {
         links: JSON.parse(r.links) as { source: string; url: string }[],
         status: statusOf(r.offer_id),
         note: noteOf(r.offer_id),
+        geo: offerGeo(r.offer_id),
         addedAt: r.added_at as number,
         /** Kiedy ostatnio udało się sprawdzić któreś z ogłoszeń. */
         checkedAt: get(

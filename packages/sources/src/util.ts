@@ -1,3 +1,4 @@
+import type { Geo } from "@agg/core";
 import * as cheerio from "cheerio";
 import { BlockedError } from "@agg/core";
 
@@ -40,4 +41,11 @@ export function plainText(html: unknown): string | null {
   $("script, style").remove();
   const text = $.root().text().replace(/[ \t\r\u00a0]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   return text || null;
+}
+
+/** Położenie z trzech pól portalu; `null`, gdy to nie jest punkt w Polsce. */
+export function geoOf(lat: unknown, lon: unknown, street: unknown, radius: unknown): Geo | null {
+  const [y, x, r] = [Number(lat), Number(lon), Number(radius)];
+  if (!(y > 49 && y < 55 && x > 14 && x < 24.2)) return null;
+  return { lat: y, lon: x, street: typeof street === "string" && street.trim() ? street.trim() : null, radius: r > 0 ? r : null };
 }

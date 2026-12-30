@@ -1,6 +1,6 @@
 import { slugify } from "@agg/core";
 import type { Criteria, OfferPage, PlaceEntry, RawOffer, SearchPage, Source } from "@agg/core";
-import { num, parseUrl, plainText, setParam, unreadable } from "./util.ts";
+import { geoOf, num, parseUrl, plainText, setParam, unreadable } from "./util.ts";
 
 const BASE = "https://www.olx.pl/nieruchomosci/domy/sprzedaz/";
 
@@ -68,6 +68,8 @@ export function parseOffer(html: string, url: string): OfferPage {
   return {
     offer: { ...toOffer(ad), url },
     region: cityName && regionName ? { locality: cityName, voivodeship: slugify(regionName), county: null } : null,
+    // promień OLX jest w kilometrach; `show_detailed` to dokładny punkt
+    geo: geoOf(ad.map?.lat, ad.map?.lon, null, ad.map?.show_detailed ? null : ad.map?.radius * 1000),
     description: plainText(ad.description),
   };
 }
