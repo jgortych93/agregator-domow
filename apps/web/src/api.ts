@@ -19,6 +19,11 @@ export interface Group { id: number; name: string; count: number; cover: string 
 export interface GroupItem {
   offerId: number; title: string; image: string | null; price: number | null; links: Link[]; status: string | null; note: string | null;
   checkedAt: number | null; gone: string[]; changes: string[]; geo: Geo | null;
+  /** Do kiedy obserwujemy usunięte ogłoszenie. */
+  watchUntil: number | null; relisted: Relisted[];
+}
+export interface Relisted {
+  source: string; url: string; title: string; price: number | null; areaM2: number | null; imageUrl: string | null; sameText: boolean;
 }
 export interface Geo { lat: number; lon: number; street: string | null; radius: number | null; fromLocality: boolean }
 export interface Located { offerId: number; geo: Geo | null; notes: string[] }

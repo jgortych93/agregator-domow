@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { DragEvent } from "react";
-import { api, useLoad, zl } from "./api.ts";
+import { api, m2, useLoad, zl } from "./api.ts";
 import type { Group, GroupItem, SourceInfo } from "./api.ts";
 import { AddFromLink } from "./AddFromLink.tsx";
 import { MapView } from "./MapView.tsx";
@@ -41,6 +41,11 @@ export function GroupList() {
 type View = "tiles" | "list";
 
 const when = (at: number) => new Date(at).toLocaleString("pl-PL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+
+const daysLeft = (until: number) => {
+  const days = Math.ceil((until - Date.now()) / (24 * 3600_000));
+  return days === 1 ? "obserwuję jeszcze 1 dzień" : `obserwuję jeszcze ${days} dni`;
+};
 
 export function GroupPage({ id }: { id: number }) {
   const group = useLoad<{ id: number; name: string; items: GroupItem[] }>(`/api/groups/${id}/items`, 5000);
@@ -114,6 +119,18 @@ export function GroupPage({ id }: { id: number }) {
     ? [{ lat: i.geo.lat, lon: i.geo.lon, status: i.status, title: i.title, text: zl(i.price), href: page(i) }]
     : []);
 
+  async function act(fn: () => Promise<unknown>) {
+    setError(undefined);
+    try {
+      await fn();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    await group.reload();
+  }
+  const decide = (item: GroupItem, url: string, accept: boolean) =>
+    act(() => api("POST", `/api/offers/${item.offerId}/relisted`, { url, accept }));
+
   const details = (item: GroupItem) => (
     <>
       <p className="price">
@@ -123,7 +140,33 @@ export function GroupPage({ id }: { id: number }) {
       {item.gone.length > 0 && (
         <p className="error">
           {item.links.every((l) => item.gone.includes(l.source)) ? "Ogłoszenie usunięte" : `Usunięte z: ${item.gone.map(label).join(", ")}`}
+          {item.watchUntil && ` · ${item.watchUntil > Date.now() ? daysLeft(item.watchUntil) : "obserwacja zakończona"}`}
         </p>
+      )}
+      {item.watchUntil && item.watchUntil <= Date.now() && (
+        <button type="button" className="quiet" onClick={() => void act(() => api("POST", `/api/offers/${item.offerId}/watch`))}>
+          Obserwuj kolejne 30 dni
+        </button>
+      )}
+      {item.relisted.length > 0 && (
+        <section className="relisted" aria-label="Być może wystawiony ponownie">
+          <p>Być może wystawiony ponownie:</p>
+          {item.relisted.map((r) => (
+            <div key={r.url}>
+              {r.imageUrl && <img src={r.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />}
+              <p>
+                <a href={r.url} target="_blank" rel="noreferrer">{r.title} ↗</a>
+                <br />
+                {[label(r.source), zl(r.price), r.areaM2 != null && m2(r.areaM2)].filter(Boolean).join(" · ")}
+                {r.sameText && <b> · taki sam opis</b>}
+              </p>
+              <div className="row">
+                <button type="button" onClick={() => void decide(item, r.url, true)}>To ten dom</button>
+                <button type="button" className="quiet" onClick={() => void decide(item, r.url, false)}>To nie to</button>
+              </div>
+            </div>
+          ))}
+        </section>
       )}
       {item.changes.map((c, i) => <p key={i} className="change">{c}</p>)}
       <p className="links">{item.links.map((l) => <a key={l.url} href={l.url} target="_blank" rel="noreferrer">{label(l.source)} ↗</a>)}</p>
