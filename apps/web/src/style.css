@@ -40,6 +40,12 @@ legend { padding: 0; margin-bottom: 4px; }
 .title h1 { margin-right: auto; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 8px 0 14px; }
 .find { flex: 0 1 340px; }
+.crumbs a { text-decoration: none; }
+.folders { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.folders > a { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; color: inherit; text-decoration: none; }
+.folders small { color: var(--muted); margin-left: 4px; }
+.folders .row { margin: 0; }
+.title select { max-width: 320px; }
 .runs { list-style: none; padding: 0; margin: 4px 0; color: var(--muted); }
 .runs .error, .runs .blocked { color: var(--bad); }
 .runs .truncated, .runs .radius { color: var(--warn); }

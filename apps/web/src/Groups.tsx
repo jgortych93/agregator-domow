@@ -16,13 +16,22 @@ function SearchBox({ value, onChange, label }: { value: string; onChange: (value
   return <input type="search" className="find" value={value} onChange={(e) => onChange(e.target.value)} placeholder={label} aria-label={label} />;
 }
 
-/** Wyniki szukania we wszystkich grupach; oferta z kilku grup pojawia się raz. */
-function Found({ query }: { query: string }) {
+/** Ile ofert i podgrup ma grupa; zera pomijamy, gdy jest co pokazać. */
+const size = (g: Group) =>
+  g.subgroups ? [g.count && `ofert: ${g.count}`, `podgrup: ${g.subgroups}`].filter(Boolean).join(" · ") : `ofert: ${g.count}`;
+
+/**
+ * Wyniki szukania w wielu grupach; oferta z kilku grup pojawia się raz. `within` zawęża do
+ * podgrup otwartej grupy, a `skip` pomija oferty już pokazane nad nimi.
+ */
+function Found({ query, within, skip }: { query: string; within?: Set<number>; skip?: Set<number> }) {
   const { data, error } = useLoad<GroupedOffer[]>("/api/groups/items");
   if (!data) return <ErrorBox error={error} />;
-  const found = data.filter((o) => matches(query, o));
+  const found = data.filter((o) => matches(query, o) && !skip?.has(o.offerId) && (!within || o.groups.some((g) => within.has(g.id))));
+  if (within && !found.length) return null;
   return (
     <>
+      {within && <h2>W podgrupach</h2>}
       <p role="status">{found.length ? <>Pasujących: <b>{found.length}</b></> : "Nic nie pasuje w żadnej grupie."}</p>
       <div className="grid">
         {found.map((o) => (
@@ -64,10 +73,10 @@ export function GroupList() {
       {!!data?.length && <div className="toolbar"><SearchBox value={query} onChange={setQuery} label="Szukaj ofert: nazwa lub miejscowość" /></div>}
       {query.trim() ? <Found query={query} /> : (
         <div className="grid">
-          {data?.map((g) => (
+          {data?.filter((g) => g.parentId === null).map((g) => (
             <a key={g.id} className="card" href={`#/grupy/${g.id}`}>
               <Photo src={g.cover} alt="" />
-              <div className="body"><h3>{g.name}</h3><p className="hint">ofert: {g.count}</p></div>
+              <div className="body"><h3>{g.name}</h3><p className="hint">{size(g)}</p></div>
             </a>
           ))}
         </div>
@@ -90,6 +99,7 @@ export function GroupPage({ id }: { id: number }) {
   const groups = useLoad<Group[]>("/api/groups");
   const sources = useLoad<SourceInfo[]>("/api/sources");
   const [renaming, setRenaming] = useState<string>();
+  const [subgroup, setSubgroup] = useState("");
   const [view, setView] = useState<View>(() => (localStorage.getItem("groupView") === "list" ? "list" : "tiles"));
   // kolejność pokazywana od razu, zanim serwer potwierdzi zapis
   const [order, setOrder] = useState<number[]>();
@@ -108,7 +118,20 @@ export function GroupPage({ id }: { id: number }) {
   }, [unchecked]);
   const g = group.data;
   if (!g) return <ErrorBox error={group.error} />;
-  const others = groups.data?.filter((x) => x.id !== id) ?? [];
+  const all = groups.data ?? [];
+  const others = all.filter((x) => x.id !== id);
+  const self = all.find((x) => x.id === id);
+  const children = all.filter((x) => x.parentId === id);
+  // od poziomu głównego do grupy nadrzędnej
+  const ancestors: Group[] = [];
+  for (let at = self?.parentId; at != null; at = ancestors[0]!.parentId) {
+    const parent = all.find((x) => x.id === at);
+    if (!parent) break;
+    ancestors.unshift(parent);
+  }
+  // serwer podaje grupy w kolejności drzewa, więc rodzic zawsze jest przed dzieckiem
+  const inside = new Set<number>();
+  for (const x of all) if (x.parentId === id || (x.parentId !== null && inside.has(x.parentId))) inside.add(x.id);
   const label = (sid: string) => sources.data?.find((x) => x.id === sid)?.label ?? sid;
   const items = order ? order.flatMap((o) => g.items.find((i) => i.offerId === o) ?? []) : g.items;
   const ids = items.map((i) => i.offerId);
@@ -232,7 +255,7 @@ export function GroupPage({ id }: { id: number }) {
             await group.reload();
           }}>
             <option value="" disabled>Przenieś do…</option>
-            {others.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            {others.map((o) => <option key={o.id} value={o.id}>{o.path}</option>)}
           </select>
         )}
         <ConfirmButton onConfirm={async () => { await api("DELETE", `/api/groups/${id}/items/${item.offerId}`); await group.reload(); }}>Usuń</ConfirmButton>
@@ -242,7 +265,10 @@ export function GroupPage({ id }: { id: number }) {
 
   return (
     <>
-      <p><a href="#/grupy">← Grupy</a></p>
+      <p className="crumbs">
+        <a href="#/grupy">← Grupy</a>
+        {ancestors.map((a) => <span key={a.id}> / <a href={`#/grupy/${a.id}`}>{a.name}</a></span>)}
+      </p>
       <div className="title">
         {renaming === undefined ? (
           <>
@@ -260,18 +286,44 @@ export function GroupPage({ id }: { id: number }) {
             <button>Zapisz</button>
           </form>
         )}
-        <ConfirmButton onConfirm={async () => { await api("DELETE", `/api/groups/${id}`); location.hash = "#/grupy"; }}>Usuń grupę</ConfirmButton>
+        {all.length > 1 && (
+          <select value={self?.parentId ?? 0} aria-label="Grupa, w której leży ta grupa" onChange={(e) => void act(async () => {
+            await api("PATCH", `/api/groups/${id}`, { parentId: Number(e.target.value) || null });
+            await groups.reload();
+          })}>
+            <option value={0}>Na poziomie głównym</option>
+            {others.filter((o) => !inside.has(o.id)).map((o) => <option key={o.id} value={o.id}>W grupie: {o.path}</option>)}
+          </select>
+        )}
+        <ConfirmButton onConfirm={async () => {
+          await api("DELETE", `/api/groups/${id}`);
+          location.hash = self?.parentId ? `#/grupy/${self.parentId}` : "#/grupy";
+        }}>Usuń grupę</ConfirmButton>
+      </div>
+      <div className="folders">
+        {children.map((c) => <a key={c.id} href={`#/grupy/${c.id}`}>📁 {c.name} <small>{size(c)}</small></a>)}
+        <form className="row" onSubmit={(e) => {
+          e.preventDefault();
+          void act(async () => {
+            await api("POST", "/api/groups", { name: subgroup.trim(), parentId: id });
+            setSubgroup("");
+            await groups.reload();
+          });
+        }}>
+          <input value={subgroup} onChange={(e) => setSubgroup(e.target.value)} placeholder="Nowa podgrupa" aria-label="Nazwa nowej podgrupy" maxLength={100} />
+          <button className="quiet" disabled={!subgroup.trim()}>Dodaj</button>
+        </form>
       </div>
       <AddFromLink groupId={id} sources={sources.data ?? []} onChange={group.reload} />
-      {!items.length && <p>Grupa jest pusta. Oferty dodasz z wyników wyszukiwania albo z linku.</p>}
-      {items.length > 0 && (
+      {!items.length && <p>{children.length ? "Ta grupa nie ma własnych ofert." : "Grupa jest pusta."} Oferty dodasz z wyników wyszukiwania albo z linku.</p>}
+      {(items.length > 0 || children.length > 0) && (
         <div className="toolbar">
-          <div className="switch" role="group" aria-label="Widok">
+          {items.length > 0 && <div className="switch" role="group" aria-label="Widok">
             <button type="button" className="quiet" aria-pressed={view === "tiles"} onClick={() => show("tiles")}>Kafelki</button>
             <button type="button" className="quiet" aria-pressed={view === "list"} onClick={() => show("list")}>Lista</button>
-          </div>
-          <SearchBox value={query} onChange={setQuery} label="Szukaj w grupie: nazwa lub miejscowość" />
-          {filtering && <span role="status">{shown.length ? `Pasujących: ${shown.length} z ${items.length}` : "Nic nie pasuje."}</span>}
+          </div>}
+          <SearchBox value={query} onChange={setQuery} label={children.length ? "Szukaj w grupie i podgrupach" : "Szukaj w grupie: nazwa lub miejscowość"} />
+          {filtering && items.length > 0 && <span role="status">{shown.length ? `Pasujących: ${shown.length} z ${items.length}` : "Nic nie pasuje."}</span>}
           {!filtering && items.length > 1 && (
             <span className="hint">{view === "list" ? "Przeciągnij wiersz albo użyj strzałek." : "Przeciągnij kafelek, żeby zmienić kolejność."}</span>
           )}
@@ -321,6 +373,7 @@ export function GroupPage({ id }: { id: number }) {
         </div>
       )}
       </div>
+      {filtering && inside.size > 0 && <Found query={query} within={inside} skip={new Set(ids)} />}
     </>
   );
 }

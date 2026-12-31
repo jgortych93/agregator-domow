@@ -33,17 +33,11 @@ struct GroupsView: View {
                     .listRowBackground(result.offer.status.flatMap(OfferStatus.init).map { $0.color.opacity(0.15) })
                 }
             }
-            ForEach(searching ? [] : groups) { group in
+            ForEach(searching ? [] : groups.filter { $0.parentId == nil }) { group in
                 NavigationLink {
                     GroupView(groupId: group.id, name: group.name, refresh: refresh)
                 } label: {
-                    HStack {
-                        Thumbnail(path: group.cover)
-                        VStack(alignment: .leading) {
-                            Text(group.name)
-                            Text("ofert: \(group.count)").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
+                    GroupRow(group: group)
                 }
             }
         }
@@ -105,6 +99,30 @@ struct GroupView: View {
     /// Oferty bez położenia, o których sprawdzenie już poprosiliśmy.
     @State private var requested: Set<Int> = []
     @State private var query = ""
+    @State private var groups: [OfferGroup] = []
+    /// Oferty ze wszystkich grup, pobierane przy szukaniu w grupie z podgrupami.
+    @State private var saved: [GroupedOffer] = []
+    @State private var naming = false
+    @State private var newName = ""
+
+    private var current: OfferGroup? { groups.first { $0.id == groupId } }
+    private var children: [OfferGroup] { groups.filter { $0.parentId == groupId } }
+
+    /// Wszystkie podgrupy, także zagnieżdżone; serwer podaje grupy w kolejności drzewa.
+    private var inside: Set<Int> {
+        var found: Set<Int> = []
+        for group in groups {
+            if let parent = group.parentId, parent == groupId || found.contains(parent) { found.insert(group.id) }
+        }
+        return found
+    }
+
+    private var deeper: [GroupedOffer] {
+        let below = inside, here = Set(items.map(\.id))
+        return saved.filter { result in
+            !here.contains(result.id) && result.groups.contains { below.contains($0.id) } && matches(query, result.offer)
+        }
+    }
 
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
     private var shown: [Offer] { searching ? items.filter { matches(query, $0) } : items }
@@ -112,8 +130,19 @@ struct GroupView: View {
     var body: some View {
         List {
             ErrorText(message: error)
-            if searching && shown.isEmpty {
+            if searching && shown.isEmpty && deeper.isEmpty {
                 Text("Nic nie pasuje.").foregroundStyle(.secondary)
+            }
+            if !searching && !children.isEmpty {
+                Section("Podgrupy") {
+                    ForEach(children) { group in
+                        NavigationLink {
+                            GroupView(groupId: group.id, name: group.name, refresh: refresh)
+                        } label: {
+                            GroupRow(group: group)
+                        }
+                    }
+                }
             }
             if shown.contains(where: { $0.geo != nil }) {
                 Section {
@@ -163,8 +192,19 @@ struct GroupView: View {
                 items.removeAll { removed.contains($0.id) }
                 Task { await remove(removed) }
             }
+            if searching && !deeper.isEmpty {
+                Section("W podgrupach") {
+                    ForEach(deeper) { result in
+                        NavigationLink {
+                            OfferView(offer: result.offer)
+                        } label: {
+                            OfferRow(offer: result.offer)
+                        }
+                    }
+                }
+            }
         }
-        .navigationTitle(name)
+        .navigationTitle(current?.name ?? name)
         .searchable(text: $query, prompt: "Nazwa lub miejscowość")
         .navigationDestination(item: $opened) { id in
             if let offer = items.first(where: { $0.id == id }) { OfferView(offer: offer) }
@@ -172,7 +212,25 @@ struct GroupView: View {
         .toolbar {
             EditButton()
             Button("Dodaj z linku", systemImage: "link.badge.plus") { adding = true }
+            Menu("Grupa", systemImage: "folder") {
+                Button("Nowa podgrupa", systemImage: "folder.badge.plus") { naming = true }
+                Menu("Przenieś grupę", systemImage: "arrow.turn.down.right") {
+                    if current?.parentId != nil {
+                        Button("Na poziom główny") { Task { await move(to: nil) } }
+                    }
+                    let below = inside
+                    ForEach(groups.filter { $0.id != groupId && $0.id != current?.parentId && !below.contains($0.id) }) { target in
+                        Button(target.path) { Task { await move(to: target.id) } }
+                    }
+                }
+            }
         }
+        .alert("Nowa podgrupa", isPresented: $naming) {
+            TextField("Nazwa", text: $newName)
+            Button("Utwórz") { Task { await create() } }
+            Button("Anuluj", role: .cancel) { newName = "" }
+        }
+        .task(id: "\(searching)-\(refresh)") { if searching { await loadSaved() } }
         .sheet(isPresented: $adding, onDismiss: { Task { await load() } }) {
             NavigationStack { AddLinkView(groupId: groupId) }
         }
@@ -181,8 +239,38 @@ struct GroupView: View {
         .task(id: "\(refresh)-\(updates.checking)-\(updates.version)") { await load() }
     }
 
+    private func loadSaved() async {
+        do {
+            saved = try await API.current.get("/api/groups/items")
+        } catch {
+            self.error = explain(error)
+        }
+    }
+
+    private func create() async {
+        let name = String(newName.trimmingCharacters(in: .whitespaces).prefix(100))
+        newName = ""
+        if name.isEmpty { return }
+        do {
+            let _: Created = try await API.current.send("POST", "/api/groups", NewGroup(name: name, parentId: groupId))
+            await load()
+        } catch {
+            self.error = explain(error)
+        }
+    }
+
+    private func move(to parentId: Int?) async {
+        do {
+            try await API.current.perform("PATCH", "/api/groups/\(groupId)", GroupMove(parentId: parentId))
+            await load()
+        } catch {
+            self.error = explain(error)
+        }
+    }
+
     private func load() async {
         do {
+            groups = try await API.current.get("/api/groups")
             let detail: GroupDetail = try await API.current.get("/api/groups/\(groupId)/items")
             items = detail.items.map { item in
                 var offer = item
@@ -239,6 +327,41 @@ struct GroupView: View {
             await load()
             self.error = explain(error)
         }
+    }
+}
+
+private struct GroupRow: View {
+    let group: OfferGroup
+
+    var body: some View {
+        HStack {
+            Thumbnail(path: group.cover)
+            VStack(alignment: .leading) {
+                Text(group.name)
+                Text(size).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var size: String {
+        if group.subgroups == 0 { return "ofert: \(group.count)" }
+        return [group.count > 0 ? "ofert: \(group.count)" : nil, "podgrup: \(group.subgroups)"].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+private struct NewGroup: Encodable {
+    let name: String
+    let parentId: Int
+}
+
+private struct GroupMove: Encodable {
+    let parentId: Int?
+    private enum Keys: String, CodingKey { case parentId }
+
+    // `null` musi trafić do treści: oznacza przeniesienie na poziom główny
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Keys.self)
+        try c.encode(parentId, forKey: .parentId)
     }
 }
 

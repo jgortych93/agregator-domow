@@ -55,6 +55,12 @@ ciemny; wybór zapamiętuje każda przeglądarka i każde urządzenie osobno.
 
 Po najechaniu na kafelek albo wiersz oferty jej kropka na mapie się powiększa i dostaje żółtą obwódkę.
 
+### Podgrupy
+
+Grupę można włożyć w inną grupę jak folder w folder, dowolnie głęboko; każda może też mieć własne oferty. Podgrupę
+tworzy się w otwartej grupie, a całą grupę z zawartością przenosi się listą obok jej nazwy (w iOS menu z ikoną
+folderu). Usunięcie grupy nie usuwa jej podgrup: przechodzą poziom wyżej. Szukanie w grupie obejmuje też podgrupy.
+
 ### Szukanie w grupach
 
 W „Grupach” jest pole szukania po nazwie i miejscowości: na liście grup przeszukuje wszystkie naraz, a w otwartej

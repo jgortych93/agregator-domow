@@ -139,6 +139,10 @@ struct OfferGroup: Decodable, Identifiable {
     let name: String
     let count: Int
     let cover: String?
+    /// Grupa, w której ta leży jako podgrupa; `path` to nazwy od poziomu głównego.
+    let parentId: Int?
+    let path: String
+    let subgroups: Int
 }
 
 /// Oferta znaleziona przy szukaniu we wszystkich grupach.

@@ -15,7 +15,11 @@ export interface Offer {
   listings: (Link & { price: number | null })[]; missing: string[]; isNew: boolean; foundAt: number; groupIds: number[];
   status: string | null; note: string | null;
 }
-export interface Group { id: number; name: string; count: number; cover: string | null }
+export interface Group {
+  id: number; name: string; count: number; cover: string | null;
+  /** Grupa, w której ta leży jako podgrupa; `path` to nazwy od poziomu głównego. */
+  parentId: number | null; path: string; subgroups: number;
+}
 export interface GroupItem {
   offerId: number; title: string; image: string | null; price: number | null; location: string | null; links: Link[]; status: string | null; note: string | null;
   checkedAt: number | null; gone: string[]; changes: string[]; geo: Geo | null;

@@ -53,7 +53,7 @@ export function OfferCard({ offer, groups, sources, onChange }: {
             {groups.map((g) => (
               <label key={g.id} className="chip">
                 <input type="checkbox" disabled={busy} checked={offer.groupIds.includes(g.id)} onChange={(e) => void toggle(g.id, e.target.checked)} />
-                {g.name}
+                {g.path}
               </label>
             ))}
             <form className="row" onSubmit={(e) => {

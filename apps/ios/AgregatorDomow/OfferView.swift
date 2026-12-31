@@ -87,7 +87,7 @@ struct OfferView: View {
                         Task { await add(to: group.id) }
                     } label: {
                         HStack {
-                            Text(group.name)
+                            Text(group.path)
                             Spacer()
                             if offer.groupIds.contains(group.id) { Image(systemName: "checkmark") }
                         }
