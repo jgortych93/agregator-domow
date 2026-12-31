@@ -43,7 +43,7 @@ export function MapView({ points, active = null, circle = 0, zoom = 13, label }:
   const data = JSON.stringify([points, circle]);
 
   useEffect(() => {
-    const created = L.map(element.current!, { scrollWheelZoom: false }).fitBounds(HOME);
+    const created = L.map(element.current!).fitBounds(HOME);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',

@@ -53,7 +53,7 @@ ciemny; wybór zapamiętuje każda przeglądarka i każde urządzenie osobno.
 
 ### Mapa w grupie
 
-Po najechaniu na kafelek albo wiersz oferty jej kropka na mapie się powiększa i dostaje żółtą obwódkę.
+Mapę przybliża się kółkiem myszy albo gładzikiem, gdy kursor jest nad nią. Po najechaniu na kafelek albo wiersz oferty jej kropka na mapie się powiększa i dostaje żółtą obwódkę.
 
 ### Podgrupy
 
