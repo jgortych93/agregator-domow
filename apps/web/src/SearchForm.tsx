@@ -1,3 +1,4 @@
+import { RADII } from "@agg/core";
 import type { Criteria } from "@agg/core";
 import { useState } from "react";
 import { useLoad } from "./api.ts";
@@ -26,6 +27,8 @@ export function SearchForm({ places, initial, submitLabel, onSubmit }: {
     const next = portals.map((p) => p.id).filter((x) => (x === id ? on : isPicked(x)));
     setPicked(next.length === portals.length ? null : next);
   }
+  const [radius, setRadius] = useState(String(c?.radiusKm ?? ""));
+  const noRadius = portals.filter((p) => !p.radius && isPicked(p.id)).map((p) => p.label).join(", ");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
 
@@ -43,6 +46,7 @@ export function SearchForm({ places, initial, submitLabel, onSubmit }: {
       market: (form.get("market") || null) as Criteria["market"],
       privateOnly: form.get("privateOnly") === "on",
       ...(picked ? { sources: picked } : {}),
+      ...(radius ? { radiusKm: Number(radius) as Criteria["radiusKm"] } : {}),
     };
     const names = places.filter((p) => placeIds.includes(p.id)).map((p) => p.name).join(", ");
     setBusy(true);
@@ -81,7 +85,20 @@ export function SearchForm({ places, initial, submitLabel, onSubmit }: {
           ))}
         </div>
       </fieldset>
+      {radius && (
+        <p className="warning" role="status">
+          {noRadius && <><b>Uwaga: {noRadius} nie obsługuje promienia.</b> Pokaże oferty tylko z samych wybranych miejsc,
+            więc przy przeszukiwaniu zbiorczym odfiltruj go sam albo odznacz w „Serwisach”. </>}
+          Promień liczy się od miejscowości; Adresowo pomija go dla powiatów i gmin.
+        </p>
+      )}
       <div className="fields">
+        <label>Promień od miejsca
+          <select value={radius} onChange={(e) => setRadius(e.target.value)}>
+            <option value="">bez promienia</option>
+            {RADII.map((km) => <option key={km} value={km}>+{km} km</option>)}
+          </select>
+        </label>
         {RANGES.map((r) => (
           <fieldset key={r.min}>
             <legend>{r.label}</legend>

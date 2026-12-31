@@ -1,7 +1,7 @@
 import type { Criteria } from "@agg/core";
 import { useCallback, useEffect, useState } from "react";
 
-export interface SourceInfo { id: string; label: string; enabled: boolean }
+export interface SourceInfo { id: string; label: string; enabled: boolean; radius: boolean }
 export interface Place { id: number; name: string; refs: Record<string, string> }
 export interface Run { source: string; status: string; found: number; error: string | null }
 export interface Search {

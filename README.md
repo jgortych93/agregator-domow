@@ -43,8 +43,16 @@ Potem otwórz <http://localhost:8787>. Wymaga Node.js 24 lub nowszego (`~/.local
    pobieranie list z portali trwa około minuty; potem są trzymane w bazie przez 30 dni.
    Gdy miejsca brakuje, wklej link do listy domów prosto z portalu.
 2. Ustaw kryteria i kliknij „Szukaj”. W „Serwisach” możesz zawęzić wyszukiwanie do wybranych portali (domyślnie
-   wszystkie).
+   wszystkie). „Promień od miejsca” dodaje 5, 10, 20 lub 50 km (zobacz [Promień](#promień)).
 3. Przyciskiem „Dodaj do grupy” zapisuj ciekawe oferty.
+
+### Promień
+
+**Gratka nie obsługuje promienia.** Przy przeszukiwaniu zbiorczym pokazuje oferty tylko z samych wybranych miejsc:
+odfiltruj ją sam albo odznacz w „Serwisach”. Aplikacja przypomina o tym w formularzu, przy wynikach i przez MCP.
+
+Otodom, OLX i Adresowo liczą promień od miejscowości. Adresowo pomija go dla powiatów i gmin, o czym też jest
+informacja przy wynikach.
 
 ### Gratka
 

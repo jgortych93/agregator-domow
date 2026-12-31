@@ -115,7 +115,7 @@ export function Results({ id }: { id: number }) {
 
       <ul className="runs">
         {s.runs.map((r) => (
-          <li key={r.source} className={r.status}>
+          <li key={r.source} className={/promie/i.test(r.error ?? "") ? `${r.status} radius` : r.status}>
             <b>{label(r.source)}</b>: {r.status === "skipped" ? "" : `${r.found} · `}{STATUS[r.status] ?? r.status}
             {r.error && <span> ({r.error})</span>}
           </li>

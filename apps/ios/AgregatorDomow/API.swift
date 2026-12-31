@@ -7,6 +7,7 @@ struct PortalInfo: Decodable, Identifiable {
     let label: String
     let enabled: Bool
     let blockedAt: Double?
+    let radius: Bool?
 }
 
 struct Place: Decodable, Identifiable {
@@ -27,6 +28,7 @@ struct Criteria: Codable {
     var privateOnly: Bool?
     /// Brak znaczy „wszystkie portale”.
     var sources: [String]?
+    var radiusKm: Int?
 }
 
 struct SourceRun: Decodable {

@@ -133,6 +133,7 @@ struct NewSearchView: View {
     @State private var chosen: Set<Int> = []
     @State private var portals: [PortalInfo] = []
     @State private var excluded: Set<String> = []
+    @State private var radiusKm = 0
     @State private var priceMin = ""
     @State private var priceMax = ""
     @State private var areaMin = ""
@@ -169,6 +170,16 @@ struct NewSearchView: View {
                     Toggle(portal.enabled ? portal.label : "\(portal.label) (wyłączony w Ustawieniach)", isOn: Binding(
                         get: { !excluded.contains(portal.id) },
                         set: { if $0 { excluded.remove(portal.id) } else { excluded.insert(portal.id) } }))
+                }
+            }
+            Section {
+                Picker("Promień od miejsca", selection: $radiusKm) {
+                    Text("bez promienia").tag(0)
+                    ForEach([5, 10, 20, 50], id: \.self) { Text("+\($0) km").tag($0) }
+                }
+            } footer: {
+                if radiusKm > 0 {
+                    Text(radiusWarning).foregroundStyle(.orange)
                 }
             }
             range("Cena (zł)", $priceMin, $priceMax)
@@ -208,6 +219,14 @@ struct NewSearchView: View {
         }
     }
 
+    private var radiusWarning: String {
+        let without = portals.filter { $0.radius == false && !excluded.contains($0.id) }.map(\.label)
+        let note = "Promień liczy się od miejscowości; Adresowo pomija go dla powiatów i gmin."
+        if without.isEmpty { return note }
+        return "Uwaga: \(without.joined(separator: ", ")) nie obsługuje promienia. Pokaże oferty tylko z samych "
+            + "wybranych miejsc, więc przy przeszukiwaniu zbiorczym odfiltruj go sam albo odznacz w „Serwisach”. " + note
+    }
+
     private func range(_ title: String, _ from: Binding<String>, _ to: Binding<String>) -> some View {
         Section(title) {
             TextField("od", text: from).keyboardType(.numberPad)
@@ -224,7 +243,7 @@ struct NewSearchView: View {
             placeIds: chosen.sorted(), priceMin: value(priceMin), priceMax: value(priceMax),
             areaMin: value(areaMin), areaMax: value(areaMax), plotMin: value(plotMin), plotMax: value(plotMax),
             roomsMin: value(roomsMin), market: market.isEmpty ? nil : market, privateOnly: privateOnly,
-            sources: excluded.isEmpty ? nil : picked)
+            sources: excluded.isEmpty ? nil : picked, radiusKm: radiusKm == 0 ? nil : radiusKm)
         let fallback = places.filter { chosen.contains($0.id) }.map(\.name).joined(separator: ", ")
         let title = name.trimmingCharacters(in: .whitespaces)
         do {
