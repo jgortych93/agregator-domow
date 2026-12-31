@@ -16,6 +16,7 @@ struct RootView: View {
     // zmiana wymusza ponowne pobranie danych, np. tych zmienionych przez drugą osobę
     @State private var refresh = 0
     @State private var updates = UpdatesModel()
+    @AppStorage(AppTheme.key) private var theme = AppTheme.system
 
     var body: some View {
         TabView {
@@ -27,6 +28,7 @@ struct RootView: View {
                 .tabItem { Label("Ustawienia", systemImage: "gearshape") }
         }
         .environment(updates)
+        .onChange(of: theme, initial: true) { theme.apply() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refresh += 1 }
         }

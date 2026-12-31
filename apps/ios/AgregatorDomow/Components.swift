@@ -11,6 +11,15 @@ func money(_ value: Double?) -> String {
     value.map { "\(number($0)) zł" } ?? "cena: brak danych"
 }
 
+/// W ciemnym motywie jaśniejszy odcień, żeby napis i tło wiersza były czytelne.
+private func adaptive(light: Int, dark: Int) -> Color {
+    Color(UIColor { traits in
+        let rgb = traits.userInterfaceStyle == .dark ? dark : light
+        return UIColor(red: CGFloat(rgb >> 16 & 0xff) / 255, green: CGFloat(rgb >> 8 & 0xff) / 255,
+                       blue: CGFloat(rgb & 0xff) / 255, alpha: 1)
+    })
+}
+
 func facts(_ offer: Offer) -> String {
     [offer.areaM2.map { "dom \(number($0)) m²" }, offer.plotM2.map { "działka \(number($0)) m²" },
      offer.rooms.map { "pokoje: \(number($0))" }].compactMap { $0 }.joined(separator: " · ")
@@ -49,8 +58,8 @@ func watchText(_ until: Double) -> String {
 extension OfferStatus {
     var color: Color {
         switch self {
-        case .interested: Color(red: 0x25 / 255, green: 0x63 / 255, blue: 0xeb / 255)
-        case .waiting: Color(red: 0xc2 / 255, green: 0x62 / 255, blue: 0x0a / 255)
+        case .interested: adaptive(light: 0x2563eb, dark: 0x6ea1ff)
+        case .waiting: adaptive(light: 0xc2620a, dark: 0xf29b45)
         }
     }
 }

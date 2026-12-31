@@ -46,6 +46,11 @@ Potem otwórz <http://localhost:8787>. Wymaga Node.js 24 lub nowszego (`~/.local
    wszystkie). „Promień od miejsca” dodaje 5, 10, 20 lub 50 km (zobacz [Promień](#promień)).
 3. Przyciskiem „Dodaj do grupy” zapisuj ciekawe oferty.
 
+### Tryb ciemny
+
+Strona i aplikacja iOS domyślnie mają motyw taki jak system. W „Ustawieniach” można na stałe wybrać jasny albo
+ciemny; wybór zapamiętuje każda przeglądarka i każde urządzenie osobno.
+
 ### Mapa w grupie
 
 Po najechaniu na kafelek albo wiersz oferty jej kropka na mapie się powiększa i dostaje żółtą obwódkę.

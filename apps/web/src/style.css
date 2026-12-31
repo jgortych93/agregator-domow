@@ -1,5 +1,6 @@
-:root { color-scheme: light dark; --bg: #f5f5f2; --panel: #fff; --text: #1d1f21; --muted: #676c72; --line: #dcdcd6; --accent: #1f6f4a; --accent-text: #fff; --warn: #9a5b00; --bad: #b3261e; }
-@media (prefers-color-scheme: dark) { :root { --bg: #151718; --panel: #1f2224; --text: #e8e8e6; --muted: #9aa0a6; --line: #34383b; --accent: #5fbf8f; --accent-text: #0d1f16; --warn: #e3a857; --bad: #ff8a80; } }
+:root { color-scheme: light; --bg: #f5f5f2; --panel: #fff; --text: #1d1f21; --muted: #676c72; --line: #dcdcd6; --accent: #1f6f4a; --accent-text: #fff; --warn: #9a5b00; --bad: #b3261e; }
+/* data-theme ustawia theme.ts: z wyboru w Ustawieniach albo z systemu */
+:root[data-theme=dark] { color-scheme: dark; --bg: #151718; --panel: #1f2224; --text: #e8e8e6; --muted: #9aa0a6; --line: #34383b; --accent: #5fbf8f; --accent-text: #0d1f16; --warn: #e3a857; --bad: #ff8a80; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
 a { color: var(--accent); }
@@ -93,7 +94,11 @@ button.add-note { font-size: 13px; padding: 3px 9px; }
 .suggestion { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding-top: 8px; }
 /* mapa: własny kontekst warstw, żeby nie przykrywała nawigacji ani dzwoneczka */
 .map { height: 320px; isolation: isolate; border: 1px solid var(--line); border-radius: 10px; color: #1d1f21; }
-.map a { color: #1f6f4a; }
+.map a { color: var(--accent); }
+.map .leaflet-popup-content-wrapper, .map .leaflet-popup-tip, .map .leaflet-bar a, .map .leaflet-control-attribution { background: var(--panel); color: var(--text); border-color: var(--line); }
+/* kafle OpenStreetMap są tylko jasne, więc w ciemnym motywie odwracamy im kolory */
+:root[data-theme=dark] .map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9); }
+:root[data-theme=dark] .map { background: var(--bg); }
 .map .leaflet-popup-content p { margin: 6px 0; }
 .dot { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 3px solid #fff; background: var(--status, #1f6f4a); color: #fff; font-size: 11px; font-weight: 700; box-shadow: 0 1px 5px rgb(0 0 0 / .5); transition: transform .12s; }
 /* oferta pod kursorem */

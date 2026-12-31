@@ -1,6 +1,34 @@
 import SwiftUI
 
+/// Motyw aplikacji: domyślnie jak w systemie.
+enum AppTheme: String, CaseIterable {
+    case system, light, dark
+
+    static let key = "theme"
+
+    var label: String {
+        switch self {
+        case .system: "Jak w systemie"
+        case .light: "Jasny"
+        case .dark: "Ciemny"
+        }
+    }
+
+    // ustawiane na oknie: obejmuje też arkusze i alerty, a powrót do systemowego działa od razu
+    @MainActor func apply() {
+        let style: UIUserInterfaceStyle = switch self {
+        case .system: .unspecified
+        case .light: .light
+        case .dark: .dark
+        }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows { window.overrideUserInterfaceStyle = style }
+        }
+    }
+}
+
 struct SettingsView: View {
+    @AppStorage(AppTheme.key) private var theme = AppTheme.system
     @AppStorage(API.addressKey) private var address = API.defaultAddress
     @State private var portals: [PortalInfo] = []
     @State private var error: String?
@@ -8,6 +36,11 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section("Wygląd") {
+                Picker("Motyw", selection: $theme) {
+                    ForEach(AppTheme.allCases, id: \.self) { Text($0.label) }
+                }
+            }
             Section {
                 TextField("Adres", text: $address)
                     .textInputAutocapitalization(.never)

@@ -2,15 +2,30 @@ import { useState } from "react";
 import { api, useLoad } from "./api.ts";
 import type { Place, SourceInfo } from "./api.ts";
 import { AddPlace } from "./AddPlace.tsx";
+import { chooseTheme, savedTheme, THEMES } from "./theme.ts";
+import type { Theme } from "./theme.ts";
 import { ConfirmButton, ErrorBox } from "./ui.tsx";
 
 export function Settings() {
   const places = useLoad<Place[]>("/api/places");
   const sources = useLoad<SourceInfo[]>("/api/sources");
   const [error, setError] = useState<string>();
+  const [theme, setTheme] = useState(savedTheme);
+  const pick = (next: Theme) => {
+    chooseTheme(next);
+    setTheme(next);
+  };
   return (
     <>
       <h1>Ustawienia</h1>
+      <section className="panel">
+        <h2>Wygląd</h2>
+        <div className="switch" role="group" aria-label="Motyw">
+          {THEMES.map(([id, label]) => (
+            <button key={id} type="button" className="quiet" aria-pressed={theme === id} onClick={() => pick(id)}>{label}</button>
+          ))}
+        </div>
+      </section>
       <section className="panel">
         <h2>Portale</h2>
         {sources.data?.map((s) => (

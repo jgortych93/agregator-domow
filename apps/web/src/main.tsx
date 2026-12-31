@@ -5,6 +5,7 @@ import { OfferPage } from "./OfferPage.tsx";
 import { NewSearch, Results, SearchList } from "./Searches.tsx";
 import { Settings } from "./Settings.tsx";
 import "./style.css";
+import "./theme.ts";
 import { NotificationBell } from "./Updates.tsx";
 
 const TABS = [["szukaj", "Szukaj"], ["wyszukiwania", "Zapisane"], ["grupy", "Grupy"], ["ustawienia", "Ustawienia"]] as const;
