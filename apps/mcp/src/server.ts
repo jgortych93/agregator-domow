@@ -149,6 +149,8 @@ export function createMcpServer(api: Api, waitMs = WAIT_MS): McpServer {
         plotMin: amount, plotMax: amount, roomsMin: amount,
         market: z.enum(["primary", "secondary"]).optional(),
         privateOnly: z.boolean().optional(),
+        sources: z.array(z.enum(["otodom", "olx", "gratka", "adresowo"])).min(1).optional()
+          .describe("Tylko te portale; bez tego pola wszystkie."),
         refreshHours: z.number().int().min(0).max(168).default(0),
       }),
       annotations: writes,

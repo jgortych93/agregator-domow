@@ -131,6 +131,8 @@ struct NewSearchView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var places: [Place] = []
     @State private var chosen: Set<Int> = []
+    @State private var portals: [PortalInfo] = []
+    @State private var excluded: Set<String> = []
     @State private var priceMin = ""
     @State private var priceMax = ""
     @State private var areaMin = ""
@@ -162,6 +164,13 @@ struct NewSearchView: View {
                 }
                 Text("Nowe miejsca dodasz w przeglądarce, w Ustawieniach.").font(.caption).foregroundStyle(.secondary)
             }
+            Section("Serwisy") {
+                ForEach(portals) { portal in
+                    Toggle(portal.enabled ? portal.label : "\(portal.label) (wyłączony w Ustawieniach)", isOn: Binding(
+                        get: { !excluded.contains(portal.id) },
+                        set: { if $0 { excluded.remove(portal.id) } else { excluded.insert(portal.id) } }))
+                }
+            }
             range("Cena (zł)", $priceMin, $priceMax)
             range("Metraż domu (m²)", $areaMin, $areaMax)
             range("Działka (m²)", $plotMin, $plotMax)
@@ -184,12 +193,14 @@ struct NewSearchView: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Anuluj") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Szukaj") { Task { await save() } }.disabled(chosen.isEmpty || saving)
+                Button("Szukaj") { Task { await save() } }
+                    .disabled(chosen.isEmpty || saving || (!portals.isEmpty && excluded.count == portals.count))
             }
         }
         .task {
             do {
                 places = try await API.current.get("/api/places")
+                portals = try await API.current.get("/api/sources")
                 if places.count == 1 { chosen = [places[0].id] }
             } catch {
                 self.error = explain(error)
@@ -208,10 +219,12 @@ struct NewSearchView: View {
         func value(_ text: String) -> Double? { Double(text.filter(\.isNumber)) }
         saving = true
         defer { saving = false }
+        let picked = portals.map(\.id).filter { !excluded.contains($0) }
         let criteria = Criteria(
             placeIds: chosen.sorted(), priceMin: value(priceMin), priceMax: value(priceMax),
             areaMin: value(areaMin), areaMax: value(areaMax), plotMin: value(plotMin), plotMax: value(plotMax),
-            roomsMin: value(roomsMin), market: market.isEmpty ? nil : market, privateOnly: privateOnly)
+            roomsMin: value(roomsMin), market: market.isEmpty ? nil : market, privateOnly: privateOnly,
+            sources: excluded.isEmpty ? nil : picked)
         let fallback = places.filter { chosen.contains($0.id) }.map(\.name).joined(separator: ", ")
         let title = name.trimmingCharacters(in: .whitespaces)
         do {

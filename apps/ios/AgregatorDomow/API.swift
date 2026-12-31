@@ -25,6 +25,8 @@ struct Criteria: Codable {
     var roomsMin: Double?
     var market: String?
     var privateOnly: Bool?
+    /// Brak znaczy „wszystkie portale”.
+    var sources: [String]?
 }
 
 struct SourceRun: Decodable {

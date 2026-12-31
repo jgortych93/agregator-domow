@@ -1,6 +1,7 @@
 import type { Criteria } from "@agg/core";
 import { useState } from "react";
-import type { Place, Search } from "./api.ts";
+import { useLoad } from "./api.ts";
+import type { Place, Search, SourceInfo } from "./api.ts";
 import { ErrorBox } from "./ui.tsx";
 
 export interface SearchInput { name: string; refreshHours: number; criteria: Criteria }
@@ -16,6 +17,15 @@ export function SearchForm({ places, initial, submitLabel, onSubmit }: {
 }) {
   const c = initial?.criteria;
   const [placeIds, setPlaceIds] = useState<number[]>(c?.placeIds ?? (places.length === 1 ? [places[0]!.id] : []));
+  // null = wszystkie portale, także te dodane później
+  const [picked, setPicked] = useState<string[] | null>(c?.sources ?? null);
+  const sources = useLoad<SourceInfo[]>("/api/sources");
+  const portals = sources.data ?? [];
+  const isPicked = (id: string) => picked == null || picked.includes(id);
+  function pick(id: string, on: boolean) {
+    const next = portals.map((p) => p.id).filter((x) => (x === id ? on : isPicked(x)));
+    setPicked(next.length === portals.length ? null : next);
+  }
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
 
@@ -25,12 +35,14 @@ export function SearchForm({ places, initial, submitLabel, onSubmit }: {
       return raw === "" ? null : Number(raw);
     };
     if (!placeIds.length) return setError("Wybierz przynajmniej jedno miejsce.");
+    if (picked && !picked.length) return setError("Wybierz przynajmniej jeden serwis.");
     const criteria: Criteria = {
       placeIds,
       priceMin: num("priceMin"), priceMax: num("priceMax"), areaMin: num("areaMin"), areaMax: num("areaMax"),
       plotMin: num("plotMin"), plotMax: num("plotMax"), roomsMin: num("roomsMin"),
       market: (form.get("market") || null) as Criteria["market"],
       privateOnly: form.get("privateOnly") === "on",
+      ...(picked ? { sources: picked } : {}),
     };
     const names = places.filter((p) => placeIds.includes(p.id)).map((p) => p.name).join(", ");
     setBusy(true);
@@ -56,6 +68,17 @@ export function SearchForm({ places, initial, submitLabel, onSubmit }: {
             </label>
           ))}
           <a href="#/ustawienia">+ dodaj miejsce</a>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Serwisy</legend>
+        <div className="chips">
+          {portals.map((p) => (
+            <label key={p.id} className="chip">
+              <input type="checkbox" checked={isPicked(p.id)} onChange={(e) => pick(p.id, e.target.checked)} />
+              {p.label}{!p.enabled && " (wyłączony w Ustawieniach)"}
+            </label>
+          ))}
         </div>
       </fieldset>
       <div className="fields">

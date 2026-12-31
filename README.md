@@ -42,7 +42,8 @@ Potem otwórz <http://localhost:8787>. Wymaga Node.js 24 lub nowszego (`~/.local
 1. Dodaj miejsce: wpisz nazwę miejscowości, gminy lub powiatu i wybierz pozycję z listy. Za pierwszym razem
    pobieranie list z portali trwa około minuty; potem są trzymane w bazie przez 30 dni.
    Gdy miejsca brakuje, wklej link do listy domów prosto z portalu.
-2. Ustaw kryteria i kliknij „Szukaj”.
+2. Ustaw kryteria i kliknij „Szukaj”. W „Serwisach” możesz zawęzić wyszukiwanie do wybranych portali (domyślnie
+   wszystkie).
 3. Przyciskiem „Dodaj do grupy” zapisuj ciekawe oferty.
 
 ### Gratka
