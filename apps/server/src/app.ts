@@ -47,6 +47,7 @@ const searchBody = body(
         plotMin: amount, plotMax: amount, roomsMin: amount,
         market: { enum: ["primary", "secondary", null] },
         privateOnly: { type: "boolean" },
+        sources: { type: "array", items: { type: "string", maxLength: 30 }, minItems: 1, maxItems: 20 },
       },
     },
   },

@@ -19,8 +19,8 @@ export function createRunner(
   };
 
   /** Miejsca zapisane przed dodaniem portalu nie mają do niego linku. */
-  async function fillPlaces(placeIds: number[], auto: boolean) {
-    for (const source of sources) {
+  async function fillPlaces(placeIds: number[], chosen: Source[], auto: boolean) {
+    for (const source of chosen) {
       if (!source.fillPlaces || !store.sourceSetting(source.id).enabled || pausedFor(source, auto)) continue;
       for (const place of store.places()) {
         const key = `${place.id}|${source.id}`;
@@ -37,11 +37,13 @@ export function createRunner(
   async function execute(searchId: number, auto: boolean) {
     const search = store.search(searchId);
     if (!search) return;
-    await fillPlaces(search.criteria.placeIds, auto);
+    const only = search.criteria.sources;
+    const chosen = only ? sources.filter((s) => only.includes(s.id)) : sources;
+    await fillPlaces(search.criteria.placeIds, chosen, auto);
     const places = store.places().filter((p) => search.criteria.placeIds.includes(p.id));
 
     await Promise.all(
-      sources.map(async (source) => {
+      chosen.map(async (source) => {
         const setting = store.sourceSetting(source.id);
         const refs = places.flatMap((p) => (p.refs[source.id] != null ? [p.refs[source.id]!] : []));
         if (!setting.enabled) return store.setRun(searchId, source.id, "skipped", 0, "Portal wyłączony w ustawieniach.");

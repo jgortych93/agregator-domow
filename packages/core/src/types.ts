@@ -11,6 +11,8 @@ export interface Criteria {
   roomsMin?: number | null;
   market?: Market | null;
   privateOnly?: boolean;
+  /** Portale do przeszukania; brak znaczy „wszystkie”, także dodane później. */
+  sources?: string[] | null;
 }
 
 /** Pola oferty, po których filtrujemy. `null` znaczy „portal nie podał”. */
