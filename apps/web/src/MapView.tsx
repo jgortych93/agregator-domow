@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 const HOME: L.LatLngBoundsLiteral = [[52.62, 14.12], [54.56, 16.95]];
 
 export interface MapPoint {
+  offerId?: number;
   lat: number;
   lon: number;
   /** Status oferty, od którego zależy kolor kropki. */
@@ -33,11 +34,11 @@ function popup(points: MapPoint[]): HTMLElement {
  * Mapa OpenStreetMap z kropkami. Oferty w tym samym miejscu (np. ta sama wieś bez ulicy)
  * dzielą jedną kropkę z liczbą, żeby się nie zasłaniały.
  */
-export function MapView({ points, circle = 0, zoom = 13, label }: {
-  points: MapPoint[]; circle?: number; zoom?: number; label: string;
+export function MapView({ points, active = null, circle = 0, zoom = 13, label }: {
+  points: MapPoint[]; active?: number | null; circle?: number; zoom?: number; label: string;
 }) {
   const element = useRef<HTMLDivElement>(null);
-  const map = useRef<{ map: L.Map; dots: L.LayerGroup; view: string }>(null);
+  const map = useRef<{ map: L.Map; dots: L.LayerGroup; view: string; markers: Map<number, L.Marker> }>(null);
   // grupa odświeża się co chwilę: kropki rysujemy od nowa tylko po zmianie, żeby nie zamykać dymków
   const data = JSON.stringify([points, circle]);
 
@@ -47,13 +48,14 @@ export function MapView({ points, circle = 0, zoom = 13, label }: {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(created);
-    map.current = { map: created, dots: L.layerGroup().addTo(created), view: "" };
+    map.current = { map: created, dots: L.layerGroup().addTo(created), view: "", markers: new Map() };
     return () => { created.remove(); map.current = null; };
   }, []);
 
   useEffect(() => {
-    const { map: m, dots, view } = map.current!;
+    const { map: m, dots, view, markers } = map.current!;
     dots.clearLayers();
+    markers.clear();
     const places = new Map<string, MapPoint[]>();
     for (const p of points) {
       const key = `${p.lat.toFixed(3)},${p.lon.toFixed(3)}`;
@@ -66,10 +68,11 @@ export function MapView({ points, circle = 0, zoom = 13, label }: {
       dot.className = "dot";
       if (status && here.every((p) => p.status === status)) dot.dataset.status = status;
       if (here.length > 1) dot.textContent = String(here.length);
-      L.marker([lat, lon], {
+      const marker = L.marker([lat, lon], {
         icon: L.divIcon({ html: dot, className: "", iconSize: [22, 22], iconAnchor: [11, 11] }),
         title: here.map((p) => p.title).join(", "),
       }).bindPopup(popup(here)).addTo(dots);
+      for (const p of here) if (p.offerId !== undefined) markers.set(p.offerId, marker);
     }
     // przybliżenie zmieniamy tylko wtedy, gdy zmieniły się miejsca, nie po każdym odświeżeniu
     const next = [...places.keys()].sort().join(";");
@@ -79,6 +82,19 @@ export function MapView({ points, circle = 0, zoom = 13, label }: {
       else m.fitBounds(HOME);
     }
   }, [data, zoom]);
+
+  // wyróżnienie bez rysowania kropek od nowa, żeby nie zamykać dymków
+  useEffect(() => {
+    const marker = active === null ? undefined : map.current!.markers.get(active);
+    const dot = marker?.getElement()?.querySelector(".dot");
+    if (!marker || !dot) return;
+    dot.classList.add("active");
+    marker.setZIndexOffset(1000);
+    return () => {
+      dot.classList.remove("active");
+      marker.setZIndexOffset(0);
+    };
+  }, [active, data]);
 
   return <div className="map" ref={element} role="region" aria-label={label} />;
 }

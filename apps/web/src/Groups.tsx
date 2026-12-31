@@ -99,6 +99,8 @@ export function GroupPage({ id }: { id: number }) {
   const [editing, setEditing] = useState(0);
   const [error, setError] = useState<string>();
   const [query, setQuery] = useState("");
+  /** Oferta pod kursorem, wyróżniana na mapie. */
+  const [active, setActive] = useState<number | null>(null);
   // świeżo dodane oferty nie mają jeszcze punktu na mapie: serwer doczyta tylko te niesprawdzone
   const unchecked = group.data?.items.filter((i) => !i.geo && !i.checkedAt).map((i) => i.offerId).join() ?? "";
   useEffect(() => {
@@ -158,7 +160,7 @@ export function GroupPage({ id }: { id: number }) {
       .filter(Boolean).join(" ");
   const page = (item: GroupItem) => `#/oferty/${item.offerId}`;
   const points = shown.flatMap((i) => i.geo
-    ? [{ lat: i.geo.lat, lon: i.geo.lon, status: i.status, title: i.title, text: zl(i.price), href: page(i) }]
+    ? [{ offerId: i.offerId, lat: i.geo.lat, lon: i.geo.lon, status: i.status, title: i.title, text: zl(i.price), href: page(i) }]
     : []);
 
   async function act(fn: () => Promise<unknown>) {
@@ -172,6 +174,13 @@ export function GroupPage({ id }: { id: number }) {
   }
   const decide = (item: GroupItem, url: string, accept: boolean) =>
     act(() => api("POST", `/api/offers/${item.offerId}/relisted`, { url, accept }));
+
+  const pointAt = (offerId: number) => ({
+    onMouseEnter: () => setActive(offerId),
+    onMouseLeave: () => setActive(null),
+    onFocus: () => setActive(offerId),
+    onBlur: () => setActive(null),
+  });
 
   const details = (item: GroupItem) => (
     <>
@@ -272,14 +281,14 @@ export function GroupPage({ id }: { id: number }) {
       <div className={items.length ? "with-map" : undefined}>
       {items.length > 0 && (
         <aside>
-          <MapView label="Mapa ofert z grupy" points={points} />
+          <MapView label="Mapa ofert z grupy" points={points} active={active} />
           {points.length < shown.length && <p className="hint">Bez położenia na mapie: {shown.length - points.length}.</p>}
         </aside>
       )}
       {view === "tiles" ? (
         <div className="grid">
           {shown.map((item) => (
-            <article className={className(item.offerId)} key={item.offerId} data-status={item.status ?? undefined} {...dragProps(item.offerId)}>
+            <article className={className(item.offerId)} key={item.offerId} data-status={item.status ?? undefined} {...dragProps(item.offerId)} {...pointAt(item.offerId)}>
               <a href={page(item)}>
                 <Photo src={item.image} alt={item.title} />
               </a>
@@ -293,7 +302,7 @@ export function GroupPage({ id }: { id: number }) {
       ) : (
         <div className="rows">
           {shown.map((item, index) => (
-            <article className={className(item.offerId, "line")} key={item.offerId} data-status={item.status ?? undefined} {...dragProps(item.offerId)}>
+            <article className={className(item.offerId, "line")} key={item.offerId} data-status={item.status ?? undefined} {...dragProps(item.offerId)} {...pointAt(item.offerId)}>
               {!filtering && <div className="order">
                 <button type="button" className="quiet" aria-label={`Wyżej: ${item.title}`} disabled={index === 0 || order !== undefined}
                   onClick={() => void place(item.offerId, index - 1)}>↑</button>

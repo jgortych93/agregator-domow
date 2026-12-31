@@ -95,7 +95,9 @@ button.add-note { font-size: 13px; padding: 3px 9px; }
 .map { height: 320px; isolation: isolate; border: 1px solid var(--line); border-radius: 10px; color: #1d1f21; }
 .map a { color: #1f6f4a; }
 .map .leaflet-popup-content p { margin: 6px 0; }
-.dot { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 3px solid #fff; background: var(--status, #1f6f4a); color: #fff; font-size: 11px; font-weight: 700; box-shadow: 0 1px 5px rgb(0 0 0 / .5); }
+.dot { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 3px solid #fff; background: var(--status, #1f6f4a); color: #fff; font-size: 11px; font-weight: 700; box-shadow: 0 1px 5px rgb(0 0 0 / .5); transition: transform .12s; }
+/* oferta pod kursorem */
+.dot.active { transform: scale(1.8); border-color: #ffd43b; box-shadow: 0 0 0 3px #1d1f21, 0 2px 10px rgb(0 0 0 / .6); }
 /* na szerokim ekranie mapa stoi obok ofert, na wąskim nad nimi */
 .with-map { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 38%); gap: 14px; align-items: start; }
 .with-map > aside { order: 2; position: sticky; top: 62px; display: grid; gap: 6px; }

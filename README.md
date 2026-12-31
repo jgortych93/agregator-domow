@@ -46,6 +46,10 @@ Potem otwórz <http://localhost:8787>. Wymaga Node.js 24 lub nowszego (`~/.local
    wszystkie). „Promień od miejsca” dodaje 5, 10, 20 lub 50 km (zobacz [Promień](#promień)).
 3. Przyciskiem „Dodaj do grupy” zapisuj ciekawe oferty.
 
+### Mapa w grupie
+
+Po najechaniu na kafelek albo wiersz oferty jej kropka na mapie się powiększa i dostaje żółtą obwódkę.
+
 ### Szukanie w grupach
 
 W „Grupach” jest pole szukania po nazwie i miejscowości: na liście grup przeszukuje wszystkie naraz, a w otwartej
