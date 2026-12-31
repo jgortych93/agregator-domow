@@ -12,6 +12,21 @@ export function parsePlaceUrl(input: string): string | null {
   return path && /^\/(f\/)?domy\/[A-Za-z0-9\-_,/]+$/.test(path) ? path : null;
 }
 
+/** Dla powiatu, gminy i województwa Adresowo przyjmuje promień po cichu i go ignoruje. */
+export function supportsRadius(path: string): boolean {
+  const slug = path.match(/^\/(?:f\/)?domy\/([^/_]+)/)?.[1] ?? "";
+  return slug !== "" && !/^(powiat|gmina)-/.test(slug) && !(slug in VOIVODESHIP_PAGES);
+}
+
+/** Promień to człon `g10` na końcu adresu listy. */
+export function withRadius(path: string, km: number | null | undefined): string {
+  if (!km || !supportsRadius(path)) return path;
+  const full = /domy\/[^/]+$/.test(path) ? `${path}/` : path;
+  const cut = full.lastIndexOf("/") + 1;
+  const parts = full.slice(cut).split("_").filter((p) => p && !/^g\d+$/.test(p));
+  return full.slice(0, cut) + [...parts, `g${km}`].join("_");
+}
+
 const clean = (s: string) => s.replace(/\s+/g, " ").trim();
 
 /** Nieznane miejsce: nagłówek bez nazwy, taki jak dla całej Polski, i żadnego błędu HTTP. */
@@ -215,6 +230,7 @@ export function parseOffer(html: string, url: string): OfferPage {
 export const adresowo: Source = {
   id: "adresowo",
   label: "Adresowo",
+  supportsRadius,
   minDelayMs: 3000,
   pageHosts: /^(www\.)?adresowo\.pl$/,
   imageHosts: /(^|\.)adresowa\.pl$/,
@@ -225,9 +241,9 @@ export const adresowo: Source = {
     return parseOffer(await http.get(url), url);
   },
   findPlace,
-  async search(_criteria, place, page, http) {
-    // Filtrów w adresie nie używamy; kryteria sprawdza aplikacja.
-    return parsePage(await http.get(page ?? ORIGIN + place));
+  async search(criteria, place, page, http) {
+    // Z filtrów w adresie używamy tylko promienia; resztę kryteriów sprawdza aplikacja.
+    return parsePage(await http.get(page ?? ORIGIN + withRadius(place, criteria.radiusKm)));
   },
   async verifyPlace(place, http) {
     parsePage(await http.get(ORIGIN + place));

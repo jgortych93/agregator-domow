@@ -6,6 +6,15 @@ import type { Store } from "./store.ts";
 /** Po odmowie dostępu automat nie pyta portalu przez dobę. Ręczne odświeżenie pyta. */
 export const BLOCK_PAUSE_MS = 24 * 3600_000;
 
+/** Uwaga przy wyniku portalu, który szukał bez promienia choć w części miejsc. */
+function radiusNote(source: Source, refs: string[]): string | null {
+  if (!source.supportsRadius) {
+    return "Bez promienia: ten portal go nie obsługuje, więc to oferty tylko z samych wybranych miejsc. Odfiltruj go sam, jeśli przeszkadza.";
+  }
+  if (refs.every((ref) => source.supportsRadius!(ref))) return null;
+  return "Promień nie działa tu dla części miejsc (np. powiatów i gmin): dla nich to oferty tylko z ich granic.";
+}
+
 export function createRunner(
   store: Store, sources: Source[], https: Map<string, Http>, directory: ReturnType<typeof createDirectory>,
 ) {
@@ -52,14 +61,16 @@ export function createRunner(
           return store.setRun(searchId, source.id, "blocked", 0, "Portal niedawno odmówił dostępu. Automat odczeka dobę.");
         }
 
-        store.setRun(searchId, source.id, "running", 0, null);
+        const note = search.criteria.radiusKm ? radiusNote(source, refs) : null;
+        store.setRun(searchId, source.id, "running", 0, note);
         let found = 0;
         const result = await collect(source, search.criteria, refs, https.get(source.id)!, (offers) => {
           store.saveOffers(searchId, source.id, offers);
           found += offers.length;
-          store.setRun(searchId, source.id, "running", found, null);
+          store.setRun(searchId, source.id, "running", found, note);
         });
-        store.setRun(searchId, source.id, result.status, result.found, result.error);
+        const message = [result.error, note].filter(Boolean).join(" ") || null;
+        store.setRun(searchId, source.id, result.status, result.found, message);
         store.setSourceBlocked(source.id, result.status === "blocked" ? Date.now() : null);
       }),
     );

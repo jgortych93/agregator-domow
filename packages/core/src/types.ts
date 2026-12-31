@@ -13,7 +13,12 @@ export interface Criteria {
   privateOnly?: boolean;
   /** Portale do przeszukania; brak znaczy „wszystkie”, także dodane później. */
   sources?: string[] | null;
+  /** Promień w km od wybranych miejscowości; nie każdy portal go stosuje (`Source.supportsRadius`). */
+  radiusKm?: (typeof RADII)[number] | null;
 }
+
+/** Progi, które stosują wszystkie portale z promieniem. */
+export const RADII = [5, 10, 20, 50] as const;
 
 /** Pola oferty, po których filtrujemy. `null` znaczy „portal nie podał”. */
 export interface OfferFields {
@@ -100,6 +105,8 @@ export interface Source {
   minDelayMs: number;
   /** Portal dodany później: aplikacja sama dopisuje go do miejsc zapisanych wcześniej. */
   fillPlaces?: boolean;
+  /** Czy `criteria.radiusKm` zadziała dla tego miejsca. Bez tej metody portal nie zna promienia. */
+  supportsRadius?(place: PlaceRef): boolean;
   /** Domeny, z których wolno pobierać strony i zdjęcia. */
   pageHosts: RegExp;
   imageHosts: RegExp;

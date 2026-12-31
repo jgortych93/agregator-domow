@@ -20,6 +20,8 @@ export function buildUrl(c: Criteria, place: string, page: number): string {
   const [path, query] = place.split("?");
   const u = new URL(`${ORIGIN}/pl/wyniki/sprzedaz/dom/${path}`);
   new URLSearchParams(query).forEach((v, k) => u.searchParams.set(k, v));
+  // promień z kryteriów zastępuje ten z wklejonego linku
+  setParam(u, "distanceRadius", c.radiusKm);
   setParam(u, "priceMin", c.priceMin);
   setParam(u, "priceMax", c.priceMax);
   setParam(u, "areaMin", c.areaMin);
@@ -160,6 +162,7 @@ export function parseOffer(html: string, url: string): OfferPage {
 export const otodom: Source = {
   id: "otodom",
   label: "Otodom",
+  supportsRadius: () => true,
   minDelayMs: 3000,
   pageHosts: /^(www\.)?otodom\.pl$/,
   imageHosts: /(^|\.)olxcdn\.com$/,

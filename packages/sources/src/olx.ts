@@ -16,7 +16,7 @@ export function parsePlaceUrl(input: string): string | null {
 export function buildUrl(c: Criteria, place: string, page: number): string {
   const [loc, query] = place.split("?");
   const u = new URL(loc ? `${BASE}${loc}/` : BASE);
-  setParam(u, "search[dist]", new URLSearchParams(query).get("dist"));
+  setParam(u, "search[dist]", c.radiusKm ?? new URLSearchParams(query).get("dist"));
   setParam(u, "search[filter_float_price:from]", c.priceMin);
   setParam(u, "search[filter_float_price:to]", c.priceMax);
   setParam(u, "search[filter_float_m:from]", c.areaMin);
@@ -108,6 +108,8 @@ export function parseRegion(label: string | null): { name: string; voivodeship: 
 export const olx: Source = {
   id: "olx",
   label: "OLX",
+  // pusty ref to cała Polska
+  supportsRadius: (place) => place.split("?")[0] !== "",
   minDelayMs: 3000,
   pageHosts: /^(www\.)?olx\.pl$/,
   imageHosts: /(^|\.)olxcdn\.com$/,

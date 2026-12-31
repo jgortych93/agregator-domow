@@ -2,7 +2,7 @@ import { createReadStream, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
-import { PRIORITY, STATUSES, UnknownPlaceError } from "@agg/core";
+import { PRIORITY, RADII, STATUSES, UnknownPlaceError } from "@agg/core";
 import type { Criteria, Http, Source } from "@agg/core";
 import { createHttp } from "@agg/sources";
 import type { Fetch } from "@agg/sources";
@@ -48,6 +48,7 @@ const searchBody = body(
         market: { enum: ["primary", "secondary", null] },
         privateOnly: { type: "boolean" },
         sources: { type: "array", items: { type: "string", maxLength: 30 }, minItems: 1, maxItems: 20 },
+        radiusKm: { enum: [...RADII, null] },
       },
     },
   },
@@ -106,7 +107,7 @@ export function createApp(options: AppOptions) {
 
   // --- portale i miejsca ---
   app.get("/api/sources", async () =>
-    sources.map((s) => ({ id: s.id, label: s.label, ...store.sourceSetting(s.id) })),
+    sources.map((s) => ({ id: s.id, label: s.label, radius: !!s.supportsRadius, ...store.sourceSetting(s.id) })),
   );
   app.patch("/api/sources/:id", body({ enabled: { type: "boolean" } }, ["enabled"]), async (req: any) => {
     must(sources.find((s) => s.id === req.params.id), "portal");
