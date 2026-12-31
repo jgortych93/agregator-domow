@@ -141,6 +141,26 @@ struct OfferGroup: Decodable, Identifiable {
     let cover: String?
 }
 
+/// Oferta znaleziona przy szukaniu we wszystkich grupach.
+struct GroupedOffer: Decodable, Identifiable {
+    struct Membership: Decodable {
+        let id: Int
+        let name: String
+    }
+
+    var offer: Offer
+    let groups: [Membership]
+    var id: Int { offer.id }
+
+    private enum Keys: String, CodingKey { case groups }
+
+    init(from decoder: Decoder) throws {
+        offer = try Offer(from: decoder)
+        groups = try decoder.container(keyedBy: Keys.self).decode([Membership].self, forKey: .groups)
+        offer.groupIds = groups.map(\.id)
+    }
+}
+
 struct GroupDetail: Decodable {
     let name: String
     var items: [Offer]

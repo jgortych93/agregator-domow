@@ -38,6 +38,7 @@ legend { padding: 0; margin-bottom: 4px; }
 .title { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .title h1 { margin-right: auto; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 8px 0 14px; }
+.find { flex: 0 1 340px; }
 .runs { list-style: none; padding: 0; margin: 4px 0; color: var(--muted); }
 .runs .error, .runs .blocked { color: var(--bad); }
 .runs .truncated, .runs .radius { color: var(--warn); }

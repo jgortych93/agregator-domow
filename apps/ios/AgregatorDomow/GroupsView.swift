@@ -6,11 +6,34 @@ struct GroupsView: View {
     @State private var error: String?
     @State private var naming = false
     @State private var newName = ""
+    @State private var query = ""
+    /// Oferty ze wszystkich grup, pobierane dopiero przy szukaniu.
+    @State private var saved: [GroupedOffer] = []
+
+    private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var found: [GroupedOffer] { saved.filter { matches(query, $0.offer) } }
 
     var body: some View {
         List {
             ErrorText(message: error)
-            ForEach(groups) { group in
+            if searching {
+                if !saved.isEmpty && found.isEmpty {
+                    Text("Nic nie pasuje w żadnej grupie.").foregroundStyle(.secondary)
+                }
+                ForEach(found) { result in
+                    NavigationLink {
+                        OfferView(offer: result.offer)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            OfferRow(offer: result.offer)
+                            Text(result.groups.map(\.name).joined(separator: ", ")).font(.caption2).foregroundStyle(.blue)
+                        }
+                    }
+                    // tło ustawione w środku stosu nie obejmuje całego wiersza
+                    .listRowBackground(result.offer.status.flatMap(OfferStatus.init).map { $0.color.opacity(0.15) })
+                }
+            }
+            ForEach(searching ? [] : groups) { group in
                 NavigationLink {
                     GroupView(groupId: group.id, name: group.name, refresh: refresh)
                 } label: {
@@ -25,6 +48,8 @@ struct GroupsView: View {
             }
         }
         .navigationTitle("Grupy")
+        .searchable(text: $query, prompt: "Nazwa lub miejscowość")
+        .task(id: "\(searching)-\(refresh)") { if searching { await loadSaved() } }
         .toolbar {
             Button("Nowa grupa", systemImage: "plus") { naming = true }
         }
@@ -40,6 +65,15 @@ struct GroupsView: View {
     private func load() async {
         do {
             groups = try await API.current.get("/api/groups")
+            error = nil
+        } catch {
+            self.error = explain(error)
+        }
+    }
+
+    private func loadSaved() async {
+        do {
+            saved = try await API.current.get("/api/groups/items")
             error = nil
         } catch {
             self.error = explain(error)
@@ -70,21 +104,28 @@ struct GroupView: View {
     @State private var opened: Int?
     /// Oferty bez położenia, o których sprawdzenie już poprosiliśmy.
     @State private var requested: Set<Int> = []
+    @State private var query = ""
+
+    private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var shown: [Offer] { searching ? items.filter { matches(query, $0) } : items }
 
     var body: some View {
         List {
             ErrorText(message: error)
-            if items.contains(where: { $0.geo != nil }) {
+            if searching && shown.isEmpty {
+                Text("Nic nie pasuje.").foregroundStyle(.secondary)
+            }
+            if shown.contains(where: { $0.geo != nil }) {
                 Section {
-                    GroupMap(offers: items) { opened = $0.id }
+                    GroupMap(offers: shown) { opened = $0.id }
                         .frame(height: 230)
                         .listRowInsets(EdgeInsets())
                 }
             }
             // osobne sekcje, żeby przesuwanie i usuwanie ofert liczyło tylko wiersze z ofertami
-            if items.contains(where: { !$0.relisted.isEmpty }) {
+            if shown.contains(where: { !$0.relisted.isEmpty }) {
                 Section("Być może wystawione ponownie") {
-                    ForEach(items) { offer in
+                    ForEach(shown) { offer in
                         ForEach(offer.relisted, id: \.url) { found in
                             RelistedRow(offer: offer, found: found) { accept in
                                 Task { await decide(offer.id, found.url, accept) }
@@ -93,9 +134,9 @@ struct GroupView: View {
                     }
                 }
             }
-            if items.contains(where: watchEnded) {
+            if shown.contains(where: watchEnded) {
                 Section("Obserwacja zakończona") {
-                    ForEach(items.filter(watchEnded)) { offer in
+                    ForEach(shown.filter(watchEnded)) { offer in
                         VStack(alignment: .leading, spacing: 6) {
                             Text(offer.title).font(.subheadline)
                             Button("Obserwuj kolejne 30 dni") { Task { await watch(offer.id) } }
@@ -104,24 +145,27 @@ struct GroupView: View {
                     }
                 }
             }
-            ForEach(items) { offer in
+            ForEach(shown) { offer in
                 NavigationLink {
                     OfferView(offer: offer)
                 } label: {
                     OfferRow(offer: offer)
                 }
+                // przy szukaniu widać tylko część grupy, więc kolejności nie zmieniamy
+                .moveDisabled(searching)
             }
             .onMove { from, to in
                 items.move(fromOffsets: from, toOffset: to)
                 Task { await saveOrder() }
             }
             .onDelete { offsets in
-                let removed = offsets.map { items[$0].id }
-                items.remove(atOffsets: offsets)
+                let removed = offsets.map { shown[$0].id }
+                items.removeAll { removed.contains($0.id) }
                 Task { await remove(removed) }
             }
         }
         .navigationTitle(name)
+        .searchable(text: $query, prompt: "Nazwa lub miejscowość")
         .navigationDestination(item: $opened) { id in
             if let offer = items.first(where: { $0.id == id }) { OfferView(offer: offer) }
         }

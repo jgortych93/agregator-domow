@@ -17,11 +17,12 @@ export interface Offer {
 }
 export interface Group { id: number; name: string; count: number; cover: string | null }
 export interface GroupItem {
-  offerId: number; title: string; image: string | null; price: number | null; links: Link[]; status: string | null; note: string | null;
+  offerId: number; title: string; image: string | null; price: number | null; location: string | null; links: Link[]; status: string | null; note: string | null;
   checkedAt: number | null; gone: string[]; changes: string[]; geo: Geo | null;
   /** Do kiedy obserwujemy usunięte ogłoszenie. */
   watchUntil: number | null; relisted: Relisted[];
 }
+export interface GroupedOffer extends GroupItem { groups: { id: number; name: string }[] }
 export interface Relisted {
   source: string; url: string; title: string; price: number | null; areaM2: number | null; imageUrl: string | null; sameText: boolean;
 }

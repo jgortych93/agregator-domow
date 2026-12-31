@@ -46,6 +46,12 @@ Potem otwórz <http://localhost:8787>. Wymaga Node.js 24 lub nowszego (`~/.local
    wszystkie). „Promień od miejsca” dodaje 5, 10, 20 lub 50 km (zobacz [Promień](#promień)).
 3. Przyciskiem „Dodaj do grupy” zapisuj ciekawe oferty.
 
+### Szukanie w grupach
+
+W „Grupach” jest pole szukania po nazwie i miejscowości: na liście grup przeszukuje wszystkie naraz, a w otwartej
+grupie tylko ją (mapa pokazuje wtedy same pasujące). Wielkość liter i polskie znaki nie mają znaczenia. Lokalizacja
+zawiera zwykle gminę i powiat, więc „Stargard” znajdzie też wsie z gminy i powiatu stargardzkiego.
+
 ### Promień
 
 **Gratka nie obsługuje promienia.** Przy przeszukiwaniu zbiorczym pokazuje oferty tylko z samych wybranych miejsc:

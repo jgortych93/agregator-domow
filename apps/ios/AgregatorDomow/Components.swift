@@ -16,6 +16,19 @@ func facts(_ offer: Offer) -> String {
      offer.rooms.map { "pokoje: \(number($0))" }].compactMap { $0 }.joined(separator: " · ")
 }
 
+func place(_ offer: Offer) -> String {
+    [offer.geo?.street, offer.location].compactMap { $0 }.joined(separator: ", ")
+}
+
+/// Jak `matchesText` z serwera: każde słowo w nazwie albo lokalizacji, bez polskich znaków i wielkości liter.
+func matches(_ query: String, _ offer: Offer) -> Bool {
+    func fold(_ text: String) -> String {
+        text.lowercased().replacingOccurrences(of: "ł", with: "l").folding(options: .diacriticInsensitive, locale: nil)
+    }
+    let text = fold("\(offer.title) \(place(offer))")
+    return fold(query).split { !$0.isLetter && !$0.isNumber }.allSatisfy { text.contains($0) }
+}
+
 func goneText(_ offer: Offer) -> String {
     if offer.links.allSatisfy({ offer.gone.contains($0.source) }) { return "Ogłoszenie usunięte" }
     return "Usunięte z: \(offer.gone.map(portalName).joined(separator: ", "))"
@@ -79,6 +92,7 @@ struct OfferRow: View {
                     if offer.isNew { Text("nowa").font(.caption.bold()).foregroundStyle(.green) }
                 }
                 Text(facts(offer)).font(.caption).foregroundStyle(.secondary)
+                if !place(offer).isEmpty { Text(place(offer)).font(.caption).foregroundStyle(.secondary) }
                 if !offer.gone.isEmpty {
                     Text([goneText(offer), offer.watchUntil.map(watchText)].compactMap { $0 }.joined(separator: " · "))
                         .font(.caption.bold()).foregroundStyle(.red)

@@ -1,14 +1,49 @@
+import { matchesText } from "@agg/core";
 import { useEffect, useState } from "react";
 import type { DragEvent } from "react";
 import { api, m2, useLoad, zl } from "./api.ts";
-import type { Group, GroupItem, SourceInfo } from "./api.ts";
+import type { Group, GroupedOffer, GroupItem, SourceInfo } from "./api.ts";
 import { AddFromLink } from "./AddFromLink.tsx";
 import { MapView } from "./MapView.tsx";
 import { Note } from "./Note.tsx";
 import { StatusPicker } from "./Status.tsx";
 import { ConfirmButton, ErrorBox, Photo } from "./ui.tsx";
 
+const matches = (query: string, item: GroupItem) => matchesText(query, item.title, item.location, item.geo?.street);
+const where = (item: GroupItem) => [item.geo?.street, item.location].filter(Boolean).join(", ");
+
+function SearchBox({ value, onChange, label }: { value: string; onChange: (value: string) => void; label: string }) {
+  return <input type="search" className="find" value={value} onChange={(e) => onChange(e.target.value)} placeholder={label} aria-label={label} />;
+}
+
+/** Wyniki szukania we wszystkich grupach; oferta z kilku grup pojawia się raz. */
+function Found({ query }: { query: string }) {
+  const { data, error } = useLoad<GroupedOffer[]>("/api/groups/items");
+  if (!data) return <ErrorBox error={error} />;
+  const found = data.filter((o) => matches(query, o));
+  return (
+    <>
+      <p role="status">{found.length ? <>Pasujących: <b>{found.length}</b></> : "Nic nie pasuje w żadnej grupie."}</p>
+      <div className="grid">
+        {found.map((o) => (
+          <article key={o.offerId} className="card" data-status={o.status ?? undefined}>
+            <a href={`#/oferty/${o.offerId}`}><Photo src={o.image} alt={o.title} /></a>
+            <div className="body">
+              <h3><a href={`#/oferty/${o.offerId}`}>{o.title}</a></h3>
+              <p className="price">{zl(o.price)}</p>
+              {where(o) && <p className="hint">{where(o)}</p>}
+              {o.note && <p><i>{o.note}</i></p>}
+              <p className="links">{o.groups.map((g) => <a key={g.id} href={`#/grupy/${g.id}`}>{g.name}</a>)}</p>
+            </div>
+          </article>
+        ))}
+      </div>
+    </>
+  );
+}
+
 export function GroupList() {
+  const [query, setQuery] = useState("");
   const { data, error, reload } = useLoad<Group[]>("/api/groups");
   const [name, setName] = useState("");
   return (
@@ -26,14 +61,17 @@ export function GroupList() {
       </form>
       <ErrorBox error={error} />
       {data?.length === 0 && <p>Nie ma jeszcze grup.</p>}
-      <div className="grid">
-        {data?.map((g) => (
-          <a key={g.id} className="card" href={`#/grupy/${g.id}`}>
-            <Photo src={g.cover} alt="" />
-            <div className="body"><h3>{g.name}</h3><p className="hint">ofert: {g.count}</p></div>
-          </a>
-        ))}
-      </div>
+      {!!data?.length && <div className="toolbar"><SearchBox value={query} onChange={setQuery} label="Szukaj ofert: nazwa lub miejscowość" /></div>}
+      {query.trim() ? <Found query={query} /> : (
+        <div className="grid">
+          {data?.map((g) => (
+            <a key={g.id} className="card" href={`#/grupy/${g.id}`}>
+              <Photo src={g.cover} alt="" />
+              <div className="body"><h3>{g.name}</h3><p className="hint">ofert: {g.count}</p></div>
+            </a>
+          ))}
+        </div>
+      )}
     </>
   );
 }
@@ -60,6 +98,7 @@ export function GroupPage({ id }: { id: number }) {
   // otwarte edytory notatek: w tym czasie kafelków nie przeciągamy
   const [editing, setEditing] = useState(0);
   const [error, setError] = useState<string>();
+  const [query, setQuery] = useState("");
   // świeżo dodane oferty nie mają jeszcze punktu na mapie: serwer doczyta tylko te niesprawdzone
   const unchecked = group.data?.items.filter((i) => !i.geo && !i.checkedAt).map((i) => i.offerId).join() ?? "";
   useEffect(() => {
@@ -71,6 +110,9 @@ export function GroupPage({ id }: { id: number }) {
   const label = (sid: string) => sources.data?.find((x) => x.id === sid)?.label ?? sid;
   const items = order ? order.flatMap((o) => g.items.find((i) => i.offerId === o) ?? []) : g.items;
   const ids = items.map((i) => i.offerId);
+  // przy szukaniu kolejności nie zmieniamy: widać tylko część grupy
+  const filtering = query.trim() !== "";
+  const shown = filtering ? items.filter((i) => matches(query, i)) : items;
 
   function show(next: View) {
     localStorage.setItem("groupView", next);
@@ -93,7 +135,7 @@ export function GroupPage({ id }: { id: number }) {
   }
 
   const dragProps = (offerId: number) => ({
-    draggable: items.length > 1 && editing === 0,
+    draggable: !filtering && items.length > 1 && editing === 0,
     onDragStart: (e: DragEvent) => {
       e.dataTransfer.effectAllowed = "move";
       e.dataTransfer.setData("text/plain", String(offerId));
@@ -115,7 +157,7 @@ export function GroupPage({ id }: { id: number }) {
     ["card", extra, dragged === offerId && "dragging", dragged !== undefined && dragged !== offerId && over === offerId && "over"]
       .filter(Boolean).join(" ");
   const page = (item: GroupItem) => `#/oferty/${item.offerId}`;
-  const points = items.flatMap((i) => i.geo
+  const points = shown.flatMap((i) => i.geo
     ? [{ lat: i.geo.lat, lon: i.geo.lon, status: i.status, title: i.title, text: zl(i.price), href: page(i) }]
     : []);
 
@@ -133,6 +175,7 @@ export function GroupPage({ id }: { id: number }) {
 
   const details = (item: GroupItem) => (
     <>
+      {where(item) && <p className="hint">{where(item)}</p>}
       <p className="price">
         {zl(item.price)}{" "}
         <small className="hint">{item.checkedAt ? `sprawdzono ${when(item.checkedAt)}` : "jeszcze nie sprawdzono"}</small>
@@ -218,7 +261,9 @@ export function GroupPage({ id }: { id: number }) {
             <button type="button" className="quiet" aria-pressed={view === "tiles"} onClick={() => show("tiles")}>Kafelki</button>
             <button type="button" className="quiet" aria-pressed={view === "list"} onClick={() => show("list")}>Lista</button>
           </div>
-          {items.length > 1 && (
+          <SearchBox value={query} onChange={setQuery} label="Szukaj w grupie: nazwa lub miejscowość" />
+          {filtering && <span role="status">{shown.length ? `Pasujących: ${shown.length} z ${items.length}` : "Nic nie pasuje."}</span>}
+          {!filtering && items.length > 1 && (
             <span className="hint">{view === "list" ? "Przeciągnij wiersz albo użyj strzałek." : "Przeciągnij kafelek, żeby zmienić kolejność."}</span>
           )}
         </div>
@@ -228,12 +273,12 @@ export function GroupPage({ id }: { id: number }) {
       {items.length > 0 && (
         <aside>
           <MapView label="Mapa ofert z grupy" points={points} />
-          {points.length < items.length && <p className="hint">Bez położenia na mapie: {items.length - points.length}.</p>}
+          {points.length < shown.length && <p className="hint">Bez położenia na mapie: {shown.length - points.length}.</p>}
         </aside>
       )}
       {view === "tiles" ? (
         <div className="grid">
-          {items.map((item) => (
+          {shown.map((item) => (
             <article className={className(item.offerId)} key={item.offerId} data-status={item.status ?? undefined} {...dragProps(item.offerId)}>
               <a href={page(item)}>
                 <Photo src={item.image} alt={item.title} />
@@ -247,14 +292,14 @@ export function GroupPage({ id }: { id: number }) {
         </div>
       ) : (
         <div className="rows">
-          {items.map((item, index) => (
+          {shown.map((item, index) => (
             <article className={className(item.offerId, "line")} key={item.offerId} data-status={item.status ?? undefined} {...dragProps(item.offerId)}>
-              <div className="order">
+              {!filtering && <div className="order">
                 <button type="button" className="quiet" aria-label={`Wyżej: ${item.title}`} disabled={index === 0 || order !== undefined}
                   onClick={() => void place(item.offerId, index - 1)}>↑</button>
                 <button type="button" className="quiet" aria-label={`Niżej: ${item.title}`} disabled={index === items.length - 1 || order !== undefined}
                   onClick={() => void place(item.offerId, index + 1)}>↓</button>
-              </div>
+              </div>}
               <a className="thumb" href={page(item)}>
                 <Photo src={item.image} alt={item.title} />
               </a>
