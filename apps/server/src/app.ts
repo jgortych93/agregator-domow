@@ -231,6 +231,7 @@ export function createApp(options: AppOptions) {
     store.deleteGroup(num(req, "id"));
     return {};
   });
+  app.get("/api/groups/items", async () => store.groupedOffers());
   app.get("/api/groups/:id/items", async (req) => {
     const group = must(store.group(num(req, "id")), "grupa");
     return { ...group, items: store.groupItems(group.id) };

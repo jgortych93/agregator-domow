@@ -278,7 +278,7 @@ export function createMcpServer(api: Api, waitMs = WAIT_MS): McpServer {
         groupId,
         name: group.name,
         offers: group.items.map((i: any) => ({
-          offerId: i.offerId, title: i.title, price: i.price, status: i.status, note: i.note, gone: i.gone, changes: i.changes, possibleNewAds: i.relisted.map((r: any) => r.url), links: i.links.map((l: any) => l.url),
+          offerId: i.offerId, title: i.title, location: i.location, price: i.price, status: i.status, note: i.note, gone: i.gone, changes: i.changes, possibleNewAds: i.relisted.map((r: any) => r.url), links: i.links.map((l: any) => l.url),
         })),
       });
     },

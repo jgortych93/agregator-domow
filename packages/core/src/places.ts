@@ -13,6 +13,12 @@ export function slugify(s: string): string {
     .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 }
 
+/** Czy każde słowo zapytania występuje w którymś z tekstów; bez względu na wielkość liter i polskie znaki. */
+export function matchesText(query: string, ...texts: (string | null | undefined)[]): boolean {
+  const text = slugify(texts.filter(Boolean).join(" "));
+  return slugify(query).split("-").every((word) => text.includes(word));
+}
+
 /** „powiat wielicki” i „gmina Zielonki” zawężają rodzaj jednostki. */
 export function parsePlaceQuery(q: string): { text: string; key: string; level: PlaceLevel | null } {
   const m = q.trim().match(/^(powiat|gmina)\s+(.+)$/i);

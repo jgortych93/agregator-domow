@@ -461,6 +461,8 @@ export function createStore(db: Db) {
         title: r.title as string,
         image: r.image_file ? `/api/images/${r.image_file}` : (r.image_url as string | null),
         price: r.price as number | null,
+        // najdłuższy zapis ma zwykle gminę i powiat
+        location: listingsFor(r.offer_id).map((l) => l.location ?? "").sort((a, b) => b.length - a.length)[0] || null,
         links: current(JSON.parse(r.links) as { source: string; url: string }[]),
         status: statusOf(r.offer_id),
         note: noteOf(r.offer_id),
@@ -478,6 +480,19 @@ export function createStore(db: Db) {
         changes: all("SELECT text FROM offer_changes WHERE offer_id = ? AND seen = 0 ORDER BY id", r.offer_id)
           .map((x) => x.text as string),
       }));
+    },
+
+    /** Oferty ze wszystkich grup, każda raz, z listą grup, w których leży. */
+    groupedOffers() {
+      const found = new Map<number, ReturnType<typeof this.groupItems>[number] & { groups: { id: number; name: string }[] }>();
+      for (const { id, name } of all("SELECT id, name FROM bookmark_groups ORDER BY name COLLATE NOCASE")) {
+        for (const item of this.groupItems(id)) {
+          const offer = found.get(item.offerId) ?? { ...item, groups: [] };
+          offer.groups.push({ id, name });
+          found.set(item.offerId, offer);
+        }
+      }
+      return [...found.values()];
     },
 
     // --- odświeżanie zapisanych ofert ---
