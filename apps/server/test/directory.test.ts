@@ -64,7 +64,7 @@ test("baza z pierwszej wersji dostaje nowe tabele i zachowuje dane", (t) => {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, "t.db");
   const old = openDb(path);
-  old.exec("DROP TABLE place_index; DROP TABLE place_index_state; DROP TABLE offer_status; DROP TABLE descriptions; DROP TABLE offer_notes; DROP TABLE listing_checks; DROP TABLE offer_changes; DROP TABLE listing_geo; DROP TABLE listing_regions; DROP TABLE relisted; ALTER TABLE group_items DROP COLUMN position; PRAGMA user_version = 1;");
+  old.exec("DROP TABLE place_index; DROP TABLE place_index_state; DROP TABLE offer_status; DROP TABLE descriptions; DROP TABLE offer_notes; DROP TABLE listing_checks; DROP TABLE offer_changes; DROP TABLE listing_geo; DROP TABLE listing_regions; DROP TABLE relisted; ALTER TABLE group_items DROP COLUMN position; ALTER TABLE bookmark_groups DROP COLUMN parent_id; PRAGMA user_version = 1;");
   old.exec("INSERT INTO places (name) VALUES ('Kraków')");
   old.close();
 

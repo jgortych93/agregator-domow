@@ -222,9 +222,18 @@ export function createApp(options: AppOptions) {
 
   // --- grupy ---
   app.get("/api/groups", async () => store.groups());
-  app.post("/api/groups", body({ name }, ["name"]), async (req: any) => ({ id: store.addGroup(req.body.name) }));
-  app.patch("/api/groups/:id", body({ name }, ["name"]), async (req: any) => {
-    store.renameGroup(num(req, "id"), req.body.name);
+  const parentId = { type: ["integer", "null"], minimum: 1 } as const;
+  const parent = (value: number | null) => (value === null ? null : must(store.group(value), "grupa nadrzędna").id);
+  app.post("/api/groups", body({ name, parentId }, ["name"]), async (req: any) => ({
+    id: store.addGroup(req.body.name, parent(req.body.parentId ?? null)),
+  }));
+  // zmiana nazwy, przeniesienie do innej grupy albo jedno i drugie
+  app.patch("/api/groups/:id", body({ name, parentId }, []), async (req: any) => {
+    const group = must(store.group(num(req, "id")), "grupa");
+    if (req.body.parentId !== undefined && !store.moveGroup(group.id, parent(req.body.parentId))) {
+      throw new HttpError(400, "Grupy nie można przenieść do niej samej ani do jej podgrupy.");
+    }
+    if (req.body.name !== undefined) store.renameGroup(group.id, req.body.name);
     return {};
   });
   app.delete("/api/groups/:id", async (req) => {

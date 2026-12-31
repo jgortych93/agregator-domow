@@ -195,8 +195,8 @@ test("starsza baza dostaje kolejność jak dotąd, od najnowszej oferty", (t) =>
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, "t.db");
   const old = openDb(path);
-  old.exec(`DROP TABLE descriptions; DROP TABLE offer_notes; DROP TABLE listing_checks; DROP TABLE offer_changes; DROP TABLE listing_geo; DROP TABLE listing_regions; DROP TABLE relisted; ALTER TABLE group_items DROP COLUMN position; PRAGMA user_version = 3;
-    INSERT INTO bookmark_groups VALUES (1, 'g');
+  old.exec(`DROP TABLE descriptions; DROP TABLE offer_notes; DROP TABLE listing_checks; DROP TABLE offer_changes; DROP TABLE listing_geo; DROP TABLE listing_regions; DROP TABLE relisted; ALTER TABLE group_items DROP COLUMN position; ALTER TABLE bookmark_groups DROP COLUMN parent_id; PRAGMA user_version = 3;
+    INSERT INTO bookmark_groups (id, name) VALUES (1, 'g');
     INSERT INTO offers (id, key) VALUES (1, 'a'), (2, 'b'), (3, 'c');
     INSERT INTO group_items (group_id, offer_id, added_at, title, links) VALUES
       (1, 1, 200, 'x', '[]'), (1, 2, 300, 'y', '[]'), (1, 3, 100, 'z', '[]');`);
@@ -304,13 +304,13 @@ test("pomieszane ogłoszenia Otodom wracają do swoich ofert", (t) => {
   const old = openDb(path);
   const a = "https://www.otodom.pl/pl/oferta/dom-a-IDaaa";
   const b = "https://www.otodom.pl/pl/oferta/dom-b-IDbbb";
-  old.exec(`DROP TABLE descriptions; DROP TABLE offer_notes; DROP TABLE listing_checks; DROP TABLE offer_changes; DROP TABLE listing_geo; DROP TABLE listing_regions; DROP TABLE relisted; PRAGMA user_version = 4;
+  old.exec(`DROP TABLE descriptions; DROP TABLE offer_notes; DROP TABLE listing_checks; DROP TABLE offer_changes; DROP TABLE listing_geo; DROP TABLE listing_regions; DROP TABLE relisted; ALTER TABLE bookmark_groups DROP COLUMN parent_id; PRAGMA user_version = 4;
     INSERT INTO searches (id, name, criteria, refresh_hours) VALUES (1, 's', '{"placeIds":[]}', 0);
     INSERT INTO offers (id, key) VALUES (1, 'otodom:IDaaa'), (2, 'otodom:IDbbb');
     INSERT INTO listings (source, source_id, offer_id, url, title, first_seen, last_seen) VALUES
       ('otodom', '10', 1, '${a}', 'A', 1, 1), ('otodom', '9000001', 1, '${b}', 'B', 1, 5);
     INSERT INTO search_offers (search_id, offer_id, found_at) VALUES (1, 1, 1);
-    INSERT INTO bookmark_groups VALUES (1, 'g');
+    INSERT INTO bookmark_groups (id, name) VALUES (1, 'g');
     INSERT INTO group_items (group_id, offer_id, added_at, title, links) VALUES
       (1, 1, 1, 'B', '[{"source":"otodom","url":"${b}"}]');`);
   old.close();

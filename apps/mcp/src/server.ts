@@ -106,7 +106,7 @@ export function createMcpServer(api: Api, waitMs = WAIT_MS): McpServer {
           searchId: s.id, name: s.name, criteria: s.criteria, total: s.total, new: s.fresh, running: s.running,
           lastRunAt: s.lastRunAt && new Date(s.lastRunAt).toISOString(),
         })),
-        groups: groups.map((g: any) => ({ groupId: g.id, name: g.name, count: g.count })),
+        groups: groups.map((g: any) => ({ groupId: g.id, name: g.name, path: g.path, parentGroupId: g.parentId, count: g.count })),
         statuses: STATUSES,
       });
     },
@@ -262,10 +262,27 @@ export function createMcpServer(api: Api, waitMs = WAIT_MS): McpServer {
 
   server.registerTool(
     "create_group",
-    { description: `Tworzy grupę ofert. ${ON_REQUEST}`, inputSchema: z.object({ name: z.string().min(1).max(100) }), annotations: writes },
-    async ({ name }) => {
-      const { id: groupId } = await api("POST", "/api/groups", { name });
+    {
+      description: `Tworzy grupę ofert; z parentGroupId jako podgrupę (folder w folderze). ${ON_REQUEST}`,
+      inputSchema: z.object({ name: z.string().min(1).max(100), parentGroupId: id.optional() }),
+      annotations: writes,
+    },
+    async ({ name, parentGroupId }) => {
+      const { id: groupId } = await api("POST", "/api/groups", { name, parentId: parentGroupId });
       return json({ groupId });
+    },
+  );
+
+  server.registerTool(
+    "move_group",
+    {
+      description: `Przenosi grupę razem z podgrupami do innej grupy; bez parentGroupId na poziom główny. ${ON_REQUEST}`,
+      inputSchema: z.object({ groupId: id, parentGroupId: id.optional() }),
+      annotations: writes,
+    },
+    async ({ groupId, parentGroupId }) => {
+      await api("PATCH", `/api/groups/${groupId}`, { parentId: parentGroupId ?? null });
+      return json({ groupId, parentGroupId: parentGroupId ?? null });
     },
   );
 
@@ -273,10 +290,11 @@ export function createMcpServer(api: Api, waitMs = WAIT_MS): McpServer {
     "group_offers",
     { description: `Oferty zapisane w grupie, w kolejności użytkownika. ${FOREIGN}`, inputSchema: z.object({ groupId: id }), annotations: readOnly },
     async ({ groupId }) => {
-      const group = await api("GET", `/api/groups/${groupId}/items`);
+      const [group, groups] = await Promise.all([api("GET", `/api/groups/${groupId}/items`), api("GET", "/api/groups")]);
       return json({
         groupId,
         name: group.name,
+        subgroups: groups.filter((g: any) => g.parentId === groupId).map((g: any) => ({ groupId: g.id, name: g.name, count: g.count })),
         offers: group.items.map((i: any) => ({
           offerId: i.offerId, title: i.title, location: i.location, price: i.price, status: i.status, note: i.note, gone: i.gone, changes: i.changes, possibleNewAds: i.relisted.map((r: any) => r.url), links: i.links.map((l: any) => l.url),
         })),

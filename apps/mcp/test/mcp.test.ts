@@ -75,6 +75,14 @@ test("MCP: od nazwy miejscowości do oferty z opisem w grupie", async (t) => {
 
   const { groupId } = (await call("create_group", { name: "Do obejrzenia" })).data;
   await call("add_to_group", { groupId, offerId: found.offerId });
+  // podgrupa: tworzenie, przeniesienie na poziom główny i z powrotem
+  const child = (await call("create_group", { name: "Pilne", parentGroupId: groupId })).data.groupId;
+  const tree = async () => (await call("group_offers", { groupId })).data.subgroups.map((g: any) => g.name);
+  assert.deepEqual(await tree(), ["Pilne"]);
+  await call("move_group", { groupId: child });
+  assert.deepEqual(await tree(), []);
+  await call("move_group", { groupId: child, parentGroupId: groupId });
+  assert.deepEqual(await tree(), ["Pilne"]);
   await call("set_status", { offerId: found.offerId, status: "interested" });
   const group = (await call("group_offers", { groupId })).data;
   assert.deepEqual([group.offers[0].title, group.offers[0].status], ["Dom przy lesie", "interested"]);

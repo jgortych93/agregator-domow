@@ -437,23 +437,54 @@ export function createStore(db: Db) {
     offerGeo,
 
     // --- grupy ---
+    /** Wszystkie grupy w kolejności drzewa: podgrupy zaraz po grupie, w której leżą. */
+    groupTree() {
+      const rows = all("SELECT id, name, parent_id FROM bookmark_groups") as { id: number; name: string; parent_id: number | null }[];
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      const names = (r: (typeof rows)[number]): string[] => [...(r.parent_id === null ? [] : names(byId.get(r.parent_id)!)), r.name];
+      return rows
+        .map((r) => ({ id: r.id, name: r.name, parentId: r.parent_id, names: names(r) }))
+        .sort((a, b) => {
+          const at = a.names.findIndex((n, i) => n !== b.names[i]);
+          if (at < 0) return a.names.length - b.names.length || a.id - b.id;
+          return b.names[at] === undefined ? 1 : a.names[at]!.localeCompare(b.names[at]!, "pl");
+        })
+        .map(({ names, ...g }) => ({ ...g, path: names.join(" / ") }));
+    },
     groups() {
-      return all("SELECT * FROM bookmark_groups ORDER BY name COLLATE NOCASE").map((g) => {
+      const tree = this.groupTree();
+      const found = tree.map((g) => {
         const items = this.groupItems(g.id);
-        return { id: g.id as number, name: g.name as string, count: items.length, cover: items[0]?.image ?? null };
+        return {
+          ...g, count: items.length, subgroups: tree.filter((c) => c.parentId === g.id).length,
+          cover: items[0]?.image ?? null,
+        };
       });
+      // folder bez własnych ofert bierze okładkę z podgrupy; od końca, bo dzieci stoją za rodzicami
+      for (const g of [...found].reverse()) g.cover ??= found.find((c) => c.parentId === g.id && c.cover)?.cover ?? null;
+      return found;
     },
-    group(id: number): { id: number; name: string } | null {
-      return get("SELECT id, name FROM bookmark_groups WHERE id = ?", id) ?? null;
+    group(id: number): { id: number; name: string; parentId: number | null } | null {
+      return get("SELECT id, name, parent_id AS parentId FROM bookmark_groups WHERE id = ?", id) ?? null;
     },
-    addGroup(name: string): number {
-      return Number(run("INSERT INTO bookmark_groups (name) VALUES (?)", name).lastInsertRowid);
+    addGroup(name: string, parentId: number | null = null): number {
+      return Number(run("INSERT INTO bookmark_groups (name, parent_id) VALUES (?, ?)", name, parentId).lastInsertRowid);
     },
     renameGroup(id: number, name: string) {
       run("UPDATE bookmark_groups SET name = ? WHERE id = ?", name, id);
     },
+    /** `false`, gdy grupa trafiłaby do siebie samej albo do własnej podgrupy. */
+    moveGroup(id: number, parentId: number | null): boolean {
+      for (let at = parentId; at !== null; at = this.group(at)?.parentId ?? null) if (at === id) return false;
+      run("UPDATE bookmark_groups SET parent_id = ? WHERE id = ?", parentId, id);
+      return true;
+    },
+    /** Podgrupy nie giną razem z grupą, tylko przechodzą poziom wyżej. */
     deleteGroup(id: number) {
-      run("DELETE FROM bookmark_groups WHERE id = ?", id);
+      transaction(db, () => {
+        run("UPDATE bookmark_groups SET parent_id = ? WHERE parent_id = ?", this.group(id)?.parentId ?? null, id);
+        run("DELETE FROM bookmark_groups WHERE id = ?", id);
+      });
     },
     groupItems(groupId: number) {
       return all("SELECT * FROM group_items WHERE group_id = ? ORDER BY position, added_at DESC, offer_id DESC", groupId).map((r) => ({
@@ -485,7 +516,7 @@ export function createStore(db: Db) {
     /** Oferty ze wszystkich grup, każda raz, z listą grup, w których leży. */
     groupedOffers() {
       const found = new Map<number, ReturnType<typeof this.groupItems>[number] & { groups: { id: number; name: string }[] }>();
-      for (const { id, name } of all("SELECT id, name FROM bookmark_groups ORDER BY name COLLATE NOCASE")) {
+      for (const { id, path: name } of this.groupTree()) {
         for (const item of this.groupItems(id)) {
           const offer = found.get(item.offerId) ?? { ...item, groups: [] };
           offer.groups.push({ id, name });

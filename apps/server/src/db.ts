@@ -158,8 +158,13 @@ CREATE TABLE relisted (
 );
 `;
 
+/** Podgrupy, czyli foldery: grupa może leżeć w innej grupie. */
+const SUBGROUPS = `
+ALTER TABLE bookmark_groups ADD COLUMN parent_id INTEGER REFERENCES bookmark_groups(id);
+`;
+
 /** Kolejne wersje schematu dopisujemy na końcu tej listy. */
-const MIGRATIONS = [SCHEMA, PLACE_INDEX, OFFER_STATUS, GROUP_ORDER, fixOtodomIds, DESCRIPTIONS, NOTES, UPDATES, GEO, RELISTING];
+const MIGRATIONS = [SCHEMA, PLACE_INDEX, OFFER_STATUS, GROUP_ORDER, fixOtodomIds, DESCRIPTIONS, NOTES, UPDATES, GEO, RELISTING, SUBGROUPS];
 
 export type Db = DatabaseSync;
 
