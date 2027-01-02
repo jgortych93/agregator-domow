@@ -31,6 +31,8 @@ struct OfferView: View {
     /// Ustawione, gdy przeglądamy grupę po kolei.
     var review: ReviewActions? = nil
     @State private var removing = false
+    /// Druga oferta do połączenia, gdy wskazano tę.
+    @State private var merging: Offer?
     @State private var note = ""
     @State private var groups: [OfferGroup] = []
     @State private var details: OfferDetails?
@@ -52,14 +54,17 @@ struct OfferView: View {
                 noteSection
                 descriptionSection
                 addSection
+                mergeSection
             } else {
                 statusSection
                 noteSection
                 locationSection
                 descriptionSection
+                mergeSection
                 groupSection
             }
         }
+        .mergeSheet($merging) { kept in await merged(into: kept) }
         .navigationTitle(review?.title ?? "Oferta")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -221,6 +226,33 @@ struct OfferView: View {
                     .confirmationDialog("Usunąć ofertę z tej grupy?", isPresented: $removing, titleVisibility: .visible) {
                         Button("Usuń z grupy", role: .destructive) { Task { await attempt { try await review.remove() } } }
                     }
+            }
+        }
+    }
+
+    private var mergeSection: some View {
+        Section {
+            MergeButton(offer: offer, second: $merging)
+            if let first = MergeModel.shared.first, first.id != offer.id {
+                Button("Anuluj łączenie") { MergeModel.shared.first = nil }
+            }
+        } header: {
+            Text("Ten sam dom w innej ofercie")
+        } footer: {
+            if let first = MergeModel.shared.first {
+                Text(first.id == offer.id ? "Otwórz drugą ofertę i wybierz „To ten sam dom”." : "Łączysz z: \(first.title)")
+            }
+        }
+    }
+
+    private func merged(into kept: Int) async {
+        if let review {
+            await review.merged()
+        } else {
+            // ta oferta mogła zostać wchłonięta: pokazujemy tę, która została
+            await attempt {
+                offer = try await API.current.get("/api/offers/\(kept)")
+                note = offer.note ?? ""
             }
         }
     }

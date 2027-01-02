@@ -11,6 +11,7 @@ struct ReviewActions {
     let move: (Int) async throws -> Void
     let decide: (String, Bool) async throws -> Void
     let watch: () async throws -> Void
+    let merged: () async -> Void
 }
 
 /// Oferty grupy jedna po drugiej, w kolejności z grupy.
@@ -122,6 +123,11 @@ struct ReviewView: View {
             },
             watch: {
                 try await api.perform("POST", "/api/offers/\(offer.id)/watch")
+                await load()
+            },
+            // wchłonięta oferta znika, więc na tym miejscu jest następna
+            merged: {
+                unsaved = false
                 await load()
             })
     }

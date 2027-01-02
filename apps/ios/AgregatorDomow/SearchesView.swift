@@ -48,10 +48,12 @@ struct ResultsView: View {
     @State private var offers: [Offer] = []
     @State private var search: SavedSearch?
     @State private var error: String?
+    @State private var merging: Offer?
 
     var body: some View {
         List {
             ErrorText(message: error)
+            MergeBanner()
             if search?.running == true {
                 HStack {
                     ProgressView()
@@ -70,6 +72,7 @@ struct ResultsView: View {
                 } label: {
                     OfferRow(offer: offer)
                 }
+                .mergeActions(offer, second: $merging)
             }
         }
         .navigationTitle(name)
@@ -80,7 +83,8 @@ struct ResultsView: View {
             }
         }
         .refreshable { await load() }
-        .task { await follow() }
+        .task(id: MergeModel.shared.version) { await follow() }
+        .mergeSheet($merging) { _ in }
     }
 
     private func load() async {

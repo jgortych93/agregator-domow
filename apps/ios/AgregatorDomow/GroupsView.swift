@@ -8,6 +8,7 @@ struct GroupsView: View {
     @State private var newName = ""
     @State private var query = ""
     @State private var reviewing: OfferGroup?
+    @State private var merging: Offer?
     /// Oferty ze wszystkich grup, pobierane dopiero przy szukaniu.
     @State private var saved: [GroupedOffer] = []
 
@@ -20,7 +21,8 @@ struct GroupsView: View {
         }
         .navigationTitle("Grupy")
         .searchable(text: $query, prompt: "Nazwa lub miejscowość")
-        .task(id: "\(searching)-\(refresh)") { if searching { await loadSaved() } }
+        .task(id: "\(searching)-\(refresh)-\(MergeModel.shared.version)") { if searching { await loadSaved() } }
+        .mergeSheet($merging) { _ in }
         .toolbar {
             Button("Nowa grupa", systemImage: "plus") { naming = true }
         }
@@ -30,7 +32,7 @@ struct GroupsView: View {
             Button("Anuluj", role: .cancel) { newName = "" }
         }
         .refreshable { await load() }
-        .task(id: refresh) { await load() }
+        .task(id: "\(refresh)-\(MergeModel.shared.version)") { await load() }
         .fullScreenCover(item: $reviewing, onDismiss: { Task { await load() } }) { group in
             ReviewView(groupId: group.id)
         }
@@ -39,6 +41,7 @@ struct GroupsView: View {
     private var results: some View {
         List {
             ErrorText(message: error)
+            MergeBanner()
             if !saved.isEmpty && found.isEmpty {
                 Text("Nic nie pasuje w żadnej grupie.").foregroundStyle(.secondary)
             }
@@ -53,6 +56,7 @@ struct GroupsView: View {
                 }
                 // tło ustawione w środku stosu nie obejmuje całego wiersza
                 .listRowBackground(result.offer.status.flatMap(OfferStatus.init).map { $0.color.opacity(0.15) })
+                .mergeActions(result.offer, second: $merging)
             }
         }
     }
@@ -146,6 +150,7 @@ struct GroupView: View {
     @State private var adding = false
     @State private var opened: Int?
     @State private var reviewing = false
+    @State private var merging: Offer?
     /// Oferty bez położenia, o których sprawdzenie już poprosiliśmy.
     @State private var requested: Set<Int> = []
     @State private var query = ""
@@ -182,6 +187,7 @@ struct GroupView: View {
             if !searching && !children.isEmpty { folders }
             List {
                 ErrorText(message: error)
+                MergeBanner()
                 if searching && shown.isEmpty && deeper.isEmpty {
                     Text("Nic nie pasuje.").foregroundStyle(.secondary)
                 }
@@ -227,6 +233,7 @@ struct GroupView: View {
                     } label: {
                         OfferRow(offer: offer)
                     }
+                    .mergeActions(offer, second: $merging)
                     // przy szukaniu widać tylko część grupy, więc kolejności nie zmieniamy
                     .moveDisabled(searching)
                 }
@@ -247,6 +254,7 @@ struct GroupView: View {
                             } label: {
                                 OfferRow(offer: result.offer)
                             }
+                            .mergeActions(result.offer, second: $merging)
                         }
                     }
                 }
@@ -279,7 +287,8 @@ struct GroupView: View {
             Button("Utwórz") { Task { await create() } }
             Button("Anuluj", role: .cancel) { newName = "" }
         }
-        .task(id: "\(searching)-\(refresh)") { if searching { await loadSaved() } }
+        .task(id: "\(searching)-\(refresh)-\(MergeModel.shared.version)") { if searching { await loadSaved() } }
+        .mergeSheet($merging) { _ in }
         .fullScreenCover(isPresented: $reviewing, onDismiss: { Task { await load() } }) {
             ReviewView(groupId: groupId)
         }
@@ -288,7 +297,7 @@ struct GroupView: View {
         }
         .refreshable { await load() }
         // ponownie po powrocie do aplikacji i po zakończeniu sprawdzania
-        .task(id: "\(refresh)-\(updates.checking)-\(updates.version)") { await load() }
+        .task(id: "\(refresh)-\(updates.checking)-\(updates.version)-\(MergeModel.shared.version)") { await load() }
     }
 
     private func loadSaved() async {
