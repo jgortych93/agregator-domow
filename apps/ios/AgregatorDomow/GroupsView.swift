@@ -14,32 +14,8 @@ struct GroupsView: View {
     private var found: [GroupedOffer] { saved.filter { matches(query, $0.offer) } }
 
     var body: some View {
-        List {
-            ErrorText(message: error)
-            if searching {
-                if !saved.isEmpty && found.isEmpty {
-                    Text("Nic nie pasuje w żadnej grupie.").foregroundStyle(.secondary)
-                }
-                ForEach(found) { result in
-                    NavigationLink {
-                        OfferView(offer: result.offer)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            OfferRow(offer: result.offer)
-                            Text(result.groups.map(\.name).joined(separator: ", ")).font(.caption2).foregroundStyle(.blue)
-                        }
-                    }
-                    // tło ustawione w środku stosu nie obejmuje całego wiersza
-                    .listRowBackground(result.offer.status.flatMap(OfferStatus.init).map { $0.color.opacity(0.15) })
-                }
-            }
-            ForEach(searching ? [] : groups.filter { $0.parentId == nil }) { group in
-                NavigationLink {
-                    GroupView(groupId: group.id, name: group.name, refresh: refresh)
-                } label: {
-                    GroupRow(group: group)
-                }
-            }
+        Group {
+            if searching { results } else { tree }
         }
         .navigationTitle("Grupy")
         .searchable(text: $query, prompt: "Nazwa lub miejscowość")
@@ -54,6 +30,65 @@ struct GroupsView: View {
         }
         .refreshable { await load() }
         .task(id: refresh) { await load() }
+    }
+
+    private var results: some View {
+        List {
+            ErrorText(message: error)
+            if !saved.isEmpty && found.isEmpty {
+                Text("Nic nie pasuje w żadnej grupie.").foregroundStyle(.secondary)
+            }
+            ForEach(found) { result in
+                NavigationLink {
+                    OfferView(offer: result.offer)
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        OfferRow(offer: result.offer)
+                        Text(result.groups.map(\.name).joined(separator: ", ")).font(.caption2).foregroundStyle(.blue)
+                    }
+                }
+                // tło ustawione w środku stosu nie obejmuje całego wiersza
+                .listRowBackground(result.offer.status.flatMap(OfferStatus.init).map { $0.color.opacity(0.15) })
+            }
+        }
+    }
+
+    // nie List: jej wiersze nie przyjmują upuszczonej grupy
+    private var tree: some View {
+        ScrollView {
+            ErrorText(message: error)
+                .padding(.horizontal, 32)
+            LazyVStack(spacing: 0) {
+                ForEach(groups.filter { $0.parentId == nil }) { group in
+                    NavigationLink {
+                        GroupView(groupId: group.id, name: group.name, refresh: refresh)
+                    } label: {
+                        HStack {
+                            GroupRow(group: group)
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .modifier(GroupDragDrop(group: group) { await move($0, into: $1) })
+                    }
+                    .buttonStyle(.plain)
+                    Divider().padding(.leading, 16)
+                }
+            }
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24))
+            .padding(.horizontal, 16)
+        }
+        .background(Color(.systemGroupedBackground))
+    }
+
+    private func move(_ id: Int, into parentId: Int) async {
+        do {
+            try await API.current.perform("PATCH", "/api/groups/\(id)", GroupMove(parentId: parentId))
+            await load()
+        } catch {
+            self.error = explain(error)
+        }
     }
 
     private func load() async {
@@ -128,84 +163,77 @@ struct GroupView: View {
     private var shown: [Offer] { searching ? items.filter { matches(query, $0) } : items }
 
     var body: some View {
-        List {
-            ErrorText(message: error)
-            if searching && shown.isEmpty && deeper.isEmpty {
-                Text("Nic nie pasuje.").foregroundStyle(.secondary)
-            }
-            if !searching && !children.isEmpty {
-                Section("Podgrupy") {
-                    ForEach(children) { group in
-                        NavigationLink {
-                            GroupView(groupId: group.id, name: group.name, refresh: refresh)
-                        } label: {
-                            GroupRow(group: group)
+        VStack(spacing: 0) {
+            if !searching && !children.isEmpty { folders }
+            List {
+                ErrorText(message: error)
+                if searching && shown.isEmpty && deeper.isEmpty {
+                    Text("Nic nie pasuje.").foregroundStyle(.secondary)
+                }
+                if shown.contains(where: { $0.geo != nil }) {
+                    Section {
+                        GroupMap(offers: shown) { opened = $0.id }
+                            .frame(height: 230)
+                            .listRowInsets(EdgeInsets())
+                    }
+                }
+                // osobne sekcje, żeby przesuwanie i usuwanie ofert liczyło tylko wiersze z ofertami
+                if shown.contains(where: { !$0.relisted.isEmpty }) {
+                    Section("Być może wystawione ponownie") {
+                        ForEach(shown) { offer in
+                            ForEach(offer.relisted, id: \.url) { found in
+                                RelistedRow(offer: offer, found: found, open: { opened = offer.id }) { accept in
+                                    Task { await decide(offer.id, found.url, accept) }
+                                }
+                            }
                         }
                     }
                 }
-            }
-            if shown.contains(where: { $0.geo != nil }) {
-                Section {
-                    GroupMap(offers: shown) { opened = $0.id }
-                        .frame(height: 230)
-                        .listRowInsets(EdgeInsets())
+                if shown.contains(where: watchEnded) {
+                    Section("Obserwacja zakończona") {
+                        ForEach(shown.filter(watchEnded)) { offer in
+                            VStack(alignment: .leading, spacing: 6) {
+                                // przycisk zamiast NavigationLink, żeby nie przejmował dotknięć całego wiersza
+                                Button { opened = offer.id } label: { Text(offer.title).font(.subheadline) }
+                                    .buttonStyle(.borderless)
+                                Button("Obserwuj kolejne 30 dni") { Task { await watch(offer.id) } }
+                                    .buttonStyle(.bordered)
+                            }
+                        }
+                    }
                 }
-            }
-            // osobne sekcje, żeby przesuwanie i usuwanie ofert liczyło tylko wiersze z ofertami
-            if shown.contains(where: { !$0.relisted.isEmpty }) {
-                Section("Być może wystawione ponownie") {
-                    ForEach(shown) { offer in
-                        ForEach(offer.relisted, id: \.url) { found in
-                            RelistedRow(offer: offer, found: found, open: { opened = offer.id }) { accept in
-                                Task { await decide(offer.id, found.url, accept) }
+                ForEach(shown) { offer in
+                    NavigationLink {
+                        OfferView(offer: offer)
+                    } label: {
+                        OfferRow(offer: offer)
+                    }
+                    // przy szukaniu widać tylko część grupy, więc kolejności nie zmieniamy
+                    .moveDisabled(searching)
+                }
+                .onMove { from, to in
+                    items.move(fromOffsets: from, toOffset: to)
+                    Task { await saveOrder() }
+                }
+                .onDelete { offsets in
+                    let removed = offsets.map { shown[$0].id }
+                    items.removeAll { removed.contains($0.id) }
+                    Task { await remove(removed) }
+                }
+                if searching && !deeper.isEmpty {
+                    Section("W podgrupach") {
+                        ForEach(deeper) { result in
+                            NavigationLink {
+                                OfferView(offer: result.offer)
+                            } label: {
+                                OfferRow(offer: result.offer)
                             }
                         }
                     }
                 }
             }
-            if shown.contains(where: watchEnded) {
-                Section("Obserwacja zakończona") {
-                    ForEach(shown.filter(watchEnded)) { offer in
-                        VStack(alignment: .leading, spacing: 6) {
-                            // przycisk zamiast NavigationLink, żeby nie przejmował dotknięć całego wiersza
-                            Button { opened = offer.id } label: { Text(offer.title).font(.subheadline) }
-                                .buttonStyle(.borderless)
-                            Button("Obserwuj kolejne 30 dni") { Task { await watch(offer.id) } }
-                                .buttonStyle(.bordered)
-                        }
-                    }
-                }
-            }
-            ForEach(shown) { offer in
-                NavigationLink {
-                    OfferView(offer: offer)
-                } label: {
-                    OfferRow(offer: offer)
-                }
-                // przy szukaniu widać tylko część grupy, więc kolejności nie zmieniamy
-                .moveDisabled(searching)
-            }
-            .onMove { from, to in
-                items.move(fromOffsets: from, toOffset: to)
-                Task { await saveOrder() }
-            }
-            .onDelete { offsets in
-                let removed = offsets.map { shown[$0].id }
-                items.removeAll { removed.contains($0.id) }
-                Task { await remove(removed) }
-            }
-            if searching && !deeper.isEmpty {
-                Section("W podgrupach") {
-                    ForEach(deeper) { result in
-                        NavigationLink {
-                            OfferView(offer: result.offer)
-                        } label: {
-                            OfferRow(offer: result.offer)
-                        }
-                    }
-                }
-            }
         }
+        .background(Color(.systemGroupedBackground))
         .navigationTitle(current?.name ?? name)
         .searchable(text: $query, prompt: "Nazwa lub miejscowość")
         .navigationDestination(item: $opened) { id in
@@ -255,6 +283,39 @@ struct GroupView: View {
         if name.isEmpty { return }
         do {
             let _: Created = try await API.current.send("POST", "/api/groups", NewGroup(name: name, parentId: groupId))
+            await load()
+        } catch {
+            self.error = explain(error)
+        }
+    }
+
+    // poza listą, bo jej wiersze nie przyjmują upuszczonej grupy; bez przewijania, bo
+    // przewijany widok na górze ekranu chowa się pod paskiem tytułu
+    private var folders: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], spacing: 8) {
+            ForEach(children) { group in
+                NavigationLink {
+                    GroupView(groupId: group.id, name: group.name, refresh: refresh)
+                } label: {
+                    Label("\(group.name) (\(group.count))", systemImage: "folder")
+                        .font(.subheadline)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+                        .modifier(GroupDragDrop(group: group) { await move($0, into: $1) })
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+
+    private func move(_ id: Int, into parentId: Int) async {
+        do {
+            try await API.current.perform("PATCH", "/api/groups/\(id)", GroupMove(parentId: parentId))
             await load()
         } catch {
             self.error = explain(error)
@@ -332,6 +393,26 @@ struct GroupView: View {
     }
 }
 
+/// Grupa przeciągnięta na inną grupę trafia do jej środka. Pętle odrzuca serwer.
+private struct GroupDragDrop: ViewModifier {
+    let group: OfferGroup
+    let move: (Int, Int) async -> Void
+    @State private var targeted = false
+
+    func body(content: Content) -> some View {
+        content
+            .contentShape(Rectangle())
+            .background(targeted ? Color.accentColor.opacity(0.2) : .clear, in: RoundedRectangle(cornerRadius: 10))
+            .draggable("grupa:\(group.id)")
+            .dropDestination(for: String.self) { dropped, _ in
+                guard let text = dropped.first, text.hasPrefix("grupa:"),
+                      let id = Int(text.dropFirst("grupa:".count)), id != group.id else { return false }
+                Task { await move(id, group.id) }
+                return true
+            } isTargeted: { targeted = $0 }
+    }
+}
+
 private struct GroupRow: View {
     let group: OfferGroup
 
@@ -381,7 +462,7 @@ private struct RelistedRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button(action: open) { Text("Zamiast: \(offer.title)").font(.caption) }
+            Button(action: open) { Text("Zamiast: \(offer.title)").font(.caption).multilineTextAlignment(.leading) }
             if let url = URL(string: found.url) {
                 Link(destination: url) { summary }.foregroundStyle(.primary)
             }

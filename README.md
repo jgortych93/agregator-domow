@@ -72,7 +72,8 @@ Mapę przybliża się kółkiem myszy albo gładzikiem, gdy kursor jest nad nią
 
 Grupę można włożyć w inną grupę jak folder w folder, dowolnie głęboko; każda może też mieć własne oferty. Podgrupę
 tworzy się w otwartej grupie, a całą grupę z zawartością przenosi się listą obok jej nazwy (w iOS menu z ikoną
-folderu). Usunięcie grupy nie usuwa jej podgrup: przechodzą poziom wyżej. Szukanie w grupie obejmuje też podgrupy.
+folderu). Wystarczy też przeciągnąć grupę na inną (na iOS po przytrzymaniu); w przeglądarce przeciągnięcie
+podgrupy na nazwę nad tytułem wyjmuje ją poziom wyżej. Usunięcie grupy nie usuwa jej podgrup: przechodzą poziom wyżej. Szukanie w grupie obejmuje też podgrupy.
 
 ### Szukanie w grupach
 

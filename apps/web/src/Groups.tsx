@@ -20,6 +20,54 @@ function SearchBox({ value, onChange, label }: { value: string; onChange: (value
 const size = (g: Group) =>
   g.subgroups ? [g.count && `ofert: ${g.count}`, `podgrup: ${g.subgroups}`].filter(Boolean).join(" · ") : `ofert: ${g.count}`;
 
+/** Przeciągnięcie grupy na inną wkłada ją do środka, a na okruszek nad listą wyjmuje wyżej. */
+function useGroupDrag(groups: Group[], onMoved: () => Promise<unknown>, onError: (message?: string) => void) {
+  const [dragged, setDragged] = useState<Group>();
+  const [over, setOver] = useState<number | null>();
+  const end = () => { setDragged(undefined); setOver(undefined); };
+  /** `null` to poziom główny. Siebie, swoich podgrup i obecnego rodzica nie pokazujemy jako celu. */
+  const accepts = (target: number | null) => {
+    if (!dragged || target === dragged.parentId) return false;
+    for (let at = target; at !== null; at = groups.find((g) => g.id === at)?.parentId ?? null) if (at === dragged.id) return false;
+    return true;
+  };
+  return {
+    source: (group: Group) => ({
+      draggable: true,
+      onDragStart: (e: DragEvent) => {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", group.name);
+        setDragged(group);
+      },
+      onDragEnd: end,
+    }),
+    target: (id: number | null) => ({
+      "data-over": (over === id && accepts(id)) || undefined,
+      onDragOver: (e: DragEvent) => {
+        if (!accepts(id)) return;
+        e.preventDefault();
+        setOver(id);
+      },
+      onDragLeave: (e: DragEvent) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(undefined);
+      },
+      onDrop: async (e: DragEvent) => {
+        if (!accepts(id)) return;
+        e.preventDefault();
+        const moved = dragged!.id;
+        end();
+        onError(undefined);
+        try {
+          await api("PATCH", `/api/groups/${moved}`, { parentId: id });
+        } catch (error) {
+          onError((error as Error).message);
+        }
+        await onMoved();
+      },
+    }),
+  };
+}
+
 /**
  * Wyniki szukania w wielu grupach; oferta z kilku grup pojawia się raz. `within` zawęża do
  * podgrup otwartej grupy, a `skip` pomija oferty już pokazane nad nimi.
@@ -55,6 +103,9 @@ export function GroupList() {
   const [query, setQuery] = useState("");
   const { data, error, reload } = useLoad<Group[]>("/api/groups");
   const [name, setName] = useState("");
+  const [moveError, setMoveError] = useState<string>();
+  const drag = useGroupDrag(data ?? [], reload, setMoveError);
+  const top = data?.filter((g) => g.parentId === null) ?? [];
   return (
     <>
       <h1>Grupy</h1>
@@ -68,13 +119,14 @@ export function GroupList() {
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nazwa nowej grupy" aria-label="Nazwa nowej grupy" maxLength={100} />
         <button disabled={!name.trim()}>Utwórz grupę</button>
       </form>
-      <ErrorBox error={error} />
+      <ErrorBox error={error ?? moveError} />
       {data?.length === 0 && <p>Nie ma jeszcze grup.</p>}
       {!!data?.length && <div className="toolbar"><SearchBox value={query} onChange={setQuery} label="Szukaj ofert: nazwa lub miejscowość" /></div>}
       {query.trim() ? <Found query={query} /> : (
         <div className="grid">
-          {data?.filter((g) => g.parentId === null).map((g) => (
-            <a key={g.id} className="card" href={`#/grupy/${g.id}`}>
+          {top.length > 1 && <p className="hint wide">Przeciągnij grupę na inną, żeby włożyć ją do środka.</p>}
+          {top.map((g) => (
+            <a key={g.id} className="card" href={`#/grupy/${g.id}`} {...drag.source(g)} {...drag.target(g.id)}>
               <Photo src={g.cover} alt="" />
               <div className="body"><h3>{g.name}</h3><p className="hint">{size(g)}</p></div>
             </a>
@@ -111,6 +163,7 @@ export function GroupPage({ id }: { id: number }) {
   const [query, setQuery] = useState("");
   /** Oferta pod kursorem, wyróżniana na mapie. */
   const [active, setActive] = useState<number | null>(null);
+  const drag = useGroupDrag(groups.data ?? [], () => groups.reload(), setError);
   // świeżo dodane oferty nie mają jeszcze punktu na mapie: serwer doczyta tylko te niesprawdzone
   const unchecked = group.data?.items.filter((i) => !i.geo && !i.checkedAt).map((i) => i.offerId).join() ?? "";
   useEffect(() => {
@@ -270,8 +323,8 @@ export function GroupPage({ id }: { id: number }) {
   return (
     <>
       <p className="crumbs">
-        <a href="#/grupy">← Grupy</a>
-        {ancestors.map((a) => <span key={a.id}> / <a href={`#/grupy/${a.id}`}>{a.name}</a></span>)}
+        <a href="#/grupy" {...drag.target(null)}>← Grupy</a>
+        {ancestors.map((a) => <span key={a.id}> / <a href={`#/grupy/${a.id}`} {...drag.target(a.id)}>{a.name}</a></span>)}
       </p>
       <div className="title">
         {renaming === undefined ? (
@@ -305,7 +358,9 @@ export function GroupPage({ id }: { id: number }) {
         }}>Usuń grupę</ConfirmButton>
       </div>
       <div className="folders">
-        {children.map((c) => <a key={c.id} href={`#/grupy/${c.id}`}>📁 {c.name} <small>{size(c)}</small></a>)}
+        {children.map((c) => (
+          <a key={c.id} href={`#/grupy/${c.id}`} {...drag.source(c)} {...drag.target(c.id)}>📁 {c.name} <small>{size(c)}</small></a>
+        ))}
         <form className="row" onSubmit={(e) => {
           e.preventDefault();
           void act(async () => {
@@ -317,6 +372,7 @@ export function GroupPage({ id }: { id: number }) {
           <input value={subgroup} onChange={(e) => setSubgroup(e.target.value)} placeholder="Nowa podgrupa" aria-label="Nazwa nowej podgrupy" maxLength={100} />
           <button className="quiet" disabled={!subgroup.trim()}>Dodaj</button>
         </form>
+        {children.length > 0 && <span className="hint">Przeciągnij podgrupę na inną albo na nazwę nad tytułem.</span>}
       </div>
       <AddFromLink groupId={id} sources={sources.data ?? []} onChange={group.reload} />
       {!items.length && <p>{children.length ? "Ta grupa nie ma własnych ofert." : "Grupa jest pusta."} Oferty dodasz z wyników wyszukiwania albo z linku.</p>}
