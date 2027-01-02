@@ -71,6 +71,14 @@ liście grup (na iOS niebieski przycisk ▶). Każda oferta zajmuje cały ekran,
 sprawdzenia; tu też ustawia się status i notatkę, usuwa ofertę z grupy albo przenosi ją do innej. Na końcu jest
 krótkie podsumowanie. W przeglądarce działają strzałki ← i →. Oferty z podgrup przegląda się osobno, w nich.
 
+### Łączenie ofert ręcznie
+
+Gdy ten sam dom widać jako dwie oferty, kliknij przy jednej „Połącz z inną…”, a przy drugiej „To ten sam dom” i
+potwierdź. Druga może być w innej grupie, w wynikach wyszukiwania albo na swojej stronie. Na iOS przesuń wiersz
+oferty w prawo (albo przytrzymaj go) lub użyj przycisku na ekranie oferty. Zostają grupy, notatki i ogłoszenia
+z obu. Gdy obie były w tej samej grupie, zostaje karta pierwszej, a gdy obie miały status, jej status. Połączenia
+nie da się cofnąć.
+
 ### Mapa w grupie
 
 Mapę przybliża się kółkiem myszy albo gładzikiem, gdy kursor jest nad nią. Po najechaniu na kafelek albo wiersz oferty jej kropka na mapie się powiększa i dostaje żółtą obwódkę.
