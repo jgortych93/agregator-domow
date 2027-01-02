@@ -37,6 +37,19 @@ Dzwoneczek ze zmianami w zapisanych ofertach:
 
 Potem otwórz <http://localhost:8787>. Wymaga Node.js 24 lub nowszego (`~/.local/opt/node` albo w `PATH`).
 
+### Aplikacja na macOS
+
+Zamiast terminala można używać ikony. Zbuduj ją raz (potrzebne narzędzia Xcode):
+
+```bash
+scripts/build-app.sh
+```
+
+W katalogu projektu powstanie „Agregator domów.app”; można ją przeciągnąć do Docka. Kliknięcie uruchamia serwer i
+otwiera stronę w domyślnej przeglądarce, a zamknięcie aplikacji (⌘Q albo „Zakończ” w Docku) zatrzymuje serwer.
+Serwera włączonego wcześniej przez `./start.sh` aplikacja nie zatrzymuje. Log jest w `data/serwer.log`. Po
+przeniesieniu katalogu projektu aplikację trzeba zbudować od nowa.
+
 ## Pierwsze kroki
 
 1. Dodaj miejsce: wpisz nazwę miejscowości, gminy lub powiatu i wybierz pozycję z listy. Za pierwszym razem
