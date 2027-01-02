@@ -356,6 +356,8 @@ export function createStore(db: Db) {
         run("UPDATE offer_changes SET offer_id = ? WHERE offer_id = ?", keep, drop);
         run("UPDATE OR IGNORE relisted SET offer_id = ? WHERE offer_id = ?", keep, drop);
         run("DELETE FROM relisted WHERE offer_id = ?", drop);
+        // ogłoszenie, które już należy do oferty, przestaje być propozycją
+        run("DELETE FROM relisted WHERE offer_id = ? AND url IN (SELECT url FROM listings WHERE offer_id = ?)", keep, keep);
         run("UPDATE OR IGNORE search_offers SET offer_id = ? WHERE offer_id = ?", keep, drop);
         run("DELETE FROM search_offers WHERE offer_id = ?", drop);
       });

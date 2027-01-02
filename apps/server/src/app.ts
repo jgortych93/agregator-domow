@@ -256,9 +256,20 @@ export function createApp(options: AppOptions) {
   app.post("/api/offers/:id/details", async (req) => must(await elsewhere.details(num(req, "id")), "oferta"));
   app.post("/api/offers/:id/elsewhere", async (req) => must(await elsewhere.search(num(req, "id")), "oferta"));
   app.post("/api/offers/:id/merge", body({ otherId: id }, ["otherId"]), async (req: any) => {
-    const offerId = must(store.offer(num(req, "id")), "oferta").id;
-    const other = must(store.offer(req.body.otherId), "oferta").id;
-    return { offerId: store.mergeOffers(offerId, other) };
+    const first = must(store.offer(num(req, "id")), "oferta");
+    const second = must(store.offer(req.body.otherId), "oferta");
+    const gone = (offer: typeof first) => offer.listings.every((l) => store.check(l.url)?.gone);
+    const replaced = gone(first) && !gone(second);
+    const merged = store.mergeOffers(first.id, second.id);
+    // karta pierwszej zostaje, ale z tego, co jeszcze działa, i ze zdjęciem, jeśli któraś je ma
+    if (replaced || (second.imageUrl && store.cardLacksImage(merged))) {
+      const imageFile = await saveImage(sources, imageDir, merged, second.imageUrl, fetchFn);
+      store.updateCards(merged, {
+        ...(replaced ? { price: second.price, title: second.title } : {}),
+        ...(imageFile ? { imageUrl: second.imageUrl!, imageFile } : {}),
+      });
+    }
+    return { offerId: merged };
   });
   app.post("/api/groups/:id/items", body({ offerId: id }, ["offerId"]), async (req: any) => {
     const group = must(store.group(num(req, "id")), "grupa");

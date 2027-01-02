@@ -75,6 +75,36 @@ test("zdjęcie, którego nie było na liście, karta dostaje ze strony ogłoszen
   assert.equal((await s.results())[0].imageUrl, a.state.image);
 });
 
+test("ręczne łączenie: karta po usuniętym ogłoszeniu dostaje dane działającego", async (t) => {
+  const a = portal("otodom");
+  const other: RawOffer = {
+    sourceId: "2", url: "https://otodom.test/drugi", externalUrl: null, title: "Ten sam dom drożej", price: 900_000, areaM2: 250,
+    plotM2: 2000, rooms: 7, market: null, isPrivate: false, location: "Kraków", imageUrl: "https://img.olxcdn.com/drugi.jpg",
+  };
+  const search = a.source.search, fetchOffer = a.source.fetchOffer!;
+  a.source.search = async (...args) => {
+    const page = await search(...args);
+    return { ...page, offers: [...page.offers, other], total: 2 };
+  };
+  a.source.fetchOffer = async (...args) =>
+    args[0] === other.url ? { offer: other, region: null, description: "Opis" } : fetchOffer(...args);
+  const s = await start(t, [a.source]);
+  const [first, second] = (await s.results()).sort((x: any, y: any) => x.price - y.price);
+  const groupId = (await s.call("POST", "/api/groups", { name: "Jedna" })).id;
+  await s.call("POST", `/api/groups/${groupId}/items`, { offerId: first.id });
+  a.state.fail = new GoneError("usunięte");
+  await s.refresh();
+
+  const { offerId } = await s.call("POST", `/api/offers/${first.id}/merge`, { otherId: second.id });
+  const items = (await s.call("GET", `/api/groups/${groupId}/items`)).items;
+  assert.equal(items.length, 1);
+  assert.equal(items[0].offerId, offerId);
+  assert.equal(items[0].price, 900_000);
+  assert.equal(items[0].title, "Ten sam dom drożej");
+  // usunięte ogłoszenie z tego samego portalu ma już następcę, więc karta pokazuje tylko jego
+  assert.deepEqual(items[0].links, [{ source: "otodom", url: other.url }]);
+});
+
 test("zmiana ceny i danych trafia na kartę, do wyników i do zmian", async (t) => {
   const a = portal("otodom");
   const s = await start(t, [a.source]);
