@@ -28,6 +28,9 @@ struct OfferLoader: View {
 
 struct OfferView: View {
     @State var offer: Offer
+    /// Ustawione, gdy przeglądamy grupę po kolei.
+    var review: ReviewActions? = nil
+    @State private var removing = false
     @State private var note = ""
     @State private var groups: [OfferGroup] = []
     @State private var details: OfferDetails?
@@ -40,97 +43,184 @@ struct OfferView: View {
     var body: some View {
         List {
             ErrorText(message: error)
-            Section {
-                Photo(path: offer.image)
-                    .frame(maxWidth: .infinity, minHeight: 220, maxHeight: 220)
-                    .clipped()
-                    .listRowInsets(EdgeInsets())
-                Text(offer.title).font(.headline)
-                Text(money(offer.price)).font(.title3.bold())
-                if !facts(offer).isEmpty { Text(facts(offer)) }
-                if let location = offer.location { Text(location).foregroundStyle(.secondary) }
-                ForEach(offer.links, id: \.url) { link in
-                    if let url = URL(string: link.url) {
-                        Link("Otwórz w \(portalName(link.source))", destination: url)
-                    }
-                }
-            }
-            Section("Położenie") {
-                if let geo {
-                    let place = [geo.street, offer.location ?? located?.location].compactMap { $0 }.joined(separator: ", ")
-                    if !place.isEmpty { Text(place) }
-                    OfferMap(offer: offer, geo: geo)
-                        .id("\(geo.lat),\(geo.lon)")
-                        .frame(height: 240)
-                        .listRowInsets(EdgeInsets())
-                    Text(geo.fromLocality ? "Punkt orientacyjny: z innych ofert z tej miejscowości."
-                        : geo.street == nil ? "Ogłoszenie nie podaje ulicy, więc punkt oznacza miejscowość."
-                        : "Punkt podany przez portal, zwykle przybliżony.")
-                        .font(.caption).foregroundStyle(.secondary)
-                } else if located == nil {
-                    ProgressView()
-                } else {
-                    Text("Ogłoszenie nie podaje położenia.").foregroundStyle(.secondary)
-                }
-                ForEach(located?.notes ?? [], id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
-            }
-            Section("Status") {
-                ForEach(OfferStatus.allCases) { status in
-                    Button {
-                        Task { await setStatus(offer.status == status.rawValue ? nil : status) }
-                    } label: {
-                        HStack {
-                            Text(status.label).foregroundStyle(status.color)
-                            Spacer()
-                            if offer.status == status.rawValue { Image(systemName: "checkmark") }
-                        }
-                    }
-                }
-            }
-            Section("Notatka") {
-                TextField("Np. ten ok, ale trochę za drogi", text: $note, axis: .vertical)
-                    .onChange(of: note) { _, text in
-                        if text.count > 200 { note = String(text.prefix(200)) }
-                    }
-                if note != (offer.note ?? "") {
-                    Button("Zapisz notatkę") { Task { await saveNote() } }
-                }
-            }
-            Section("Opis") {
-                if let details {
-                    if let text = details.description { Text(text) }
-                    ForEach(details.notes, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
-                } else if loadingDetails {
-                    ProgressView()
-                } else {
-                    Button("Pokaż opis ogłoszenia") { Task { await loadDetails() } }
-                }
-            }
-            Section("Dodaj do grupy") {
-                if groups.isEmpty { Text("Grupę utworzysz w zakładce Grupy.").foregroundStyle(.secondary) }
-                ForEach(groups) { group in
-                    Button {
-                        Task { await add(to: group.id) }
-                    } label: {
-                        HStack {
-                            Text(group.path)
-                            Spacer()
-                            if offer.groupIds.contains(group.id) { Image(systemName: "checkmark") }
-                        }
-                    }
-                    .disabled(offer.groupIds.contains(group.id))
-                }
+            mainSection
+            alerts
+            // przy przeglądaniu po kolei decyzja ma być pod ręką, przed mapą
+            if review == nil {
+                locationSection
+                statusSection
+                noteSection
+                descriptionSection
+                addSection
+            } else {
+                statusSection
+                noteSection
+                locationSection
+                descriptionSection
+                groupSection
             }
         }
-        .navigationTitle("Oferta")
+        .navigationTitle(review?.title ?? "Oferta")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             note = offer.note ?? ""
             do {
                 groups = try await API.current.get("/api/groups")
                 located = try await API.current.send("POST", "/api/offers/\(offer.id)/location")
+                // opis jest z tej samej pobranej strony, więc przy przeglądaniu pokazujemy go od razu
+                if review != nil { details = try await API.current.send("POST", "/api/offers/\(offer.id)/details") }
             } catch {
                 self.error = explain(error)
+            }
+        }
+        .onChange(of: note != (offer.note ?? "")) { _, changed in review?.unsavedNote.wrappedValue = changed }
+    }
+
+    private var mainSection: some View {
+        Section {
+            Photo(path: offer.image)
+                .frame(maxWidth: .infinity, minHeight: 220, maxHeight: 220)
+                .clipped()
+                .listRowInsets(EdgeInsets())
+            Text(offer.title).font(.headline)
+            Text(money(offer.price)).font(.title3.bold())
+            if !facts(offer).isEmpty { Text(facts(offer)) }
+            if let location = offer.location { Text(location).foregroundStyle(.secondary) }
+            ForEach(offer.links, id: \.url) { link in
+                if let url = URL(string: link.url) {
+                    Link("Otwórz w \(portalName(link.source))", destination: url)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var alerts: some View {
+        if !offer.gone.isEmpty || !offer.changes.isEmpty {
+            Section("Zmiany") {
+                if !offer.gone.isEmpty {
+                    Text([goneText(offer), offer.watchUntil.map(watchText)].compactMap { $0 }.joined(separator: " · "))
+                        .foregroundStyle(.red)
+                }
+                ForEach(Array(offer.changes.enumerated()), id: \.offset) { _, change in
+                    Text(change).foregroundStyle(.orange)
+                }
+                if let review, watchEnded(offer) {
+                    Button("Obserwuj kolejne 30 dni") { Task { await attempt { try await review.watch() } } }
+                }
+            }
+        }
+        if let review, !offer.relisted.isEmpty {
+            Section("Być może wystawiony ponownie") {
+                ForEach(offer.relisted, id: \.url) { found in
+                    RelistedRow(offer: offer, found: found) { accept in
+                        Task { await attempt { try await review.decide(found.url, accept) } }
+                    }
+                }
+            }
+        }
+    }
+
+    private var locationSection: some View {
+        Section("Położenie") {
+            if let geo {
+                let place = [geo.street, offer.location ?? located?.location].compactMap { $0 }.joined(separator: ", ")
+                if !place.isEmpty { Text(place) }
+                OfferMap(offer: offer, geo: geo)
+                    .id("\(geo.lat),\(geo.lon)")
+                    .frame(height: 240)
+                    .listRowInsets(EdgeInsets())
+                Text(geo.fromLocality ? "Punkt orientacyjny: z innych ofert z tej miejscowości."
+                    : geo.street == nil ? "Ogłoszenie nie podaje ulicy, więc punkt oznacza miejscowość."
+                    : "Punkt podany przez portal, zwykle przybliżony.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if located == nil {
+                ProgressView()
+            } else {
+                Text("Ogłoszenie nie podaje położenia.").foregroundStyle(.secondary)
+            }
+            ForEach(located?.notes ?? [], id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
+        }
+    }
+
+    private var statusSection: some View {
+        Section("Status") {
+            ForEach(OfferStatus.allCases) { status in
+                Button {
+                    Task { await setStatus(offer.status == status.rawValue ? nil : status) }
+                } label: {
+                    HStack {
+                        Text(status.label).foregroundStyle(status.color)
+                        Spacer()
+                        if offer.status == status.rawValue { Image(systemName: "checkmark") }
+                    }
+                }
+            }
+        }
+    }
+
+    private var noteSection: some View {
+        Section("Notatka") {
+            TextField("Np. ten ok, ale trochę za drogi", text: $note, axis: .vertical)
+                .onChange(of: note) { _, text in
+                    if text.count > 200 { note = String(text.prefix(200)) }
+                }
+            if note != (offer.note ?? "") {
+                HStack {
+                    Button("Zapisz notatkę") { Task { await saveNote() } }
+                    Spacer()
+                    Button("Anuluj", role: .cancel) { note = offer.note ?? "" }
+                }
+                // dwa przyciski w jednym wierszu: każdy ma reagować osobno
+                .buttonStyle(.borderless)
+            }
+        }
+    }
+
+    private var descriptionSection: some View {
+        Section("Opis") {
+            if let details {
+                if let text = details.description { Text(text) }
+                ForEach(details.notes, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
+            } else if loadingDetails {
+                ProgressView()
+            } else {
+                Button("Pokaż opis ogłoszenia") { Task { await loadDetails() } }
+            }
+        }
+    }
+
+    private var addSection: some View {
+        Section("Dodaj do grupy") {
+            if groups.isEmpty { Text("Grupę utworzysz w zakładce Grupy.").foregroundStyle(.secondary) }
+            ForEach(groups) { group in
+                Button {
+                    Task { await add(to: group.id) }
+                } label: {
+                    HStack {
+                        Text(group.path)
+                        Spacer()
+                        if offer.groupIds.contains(group.id) { Image(systemName: "checkmark") }
+                    }
+                }
+                .disabled(offer.groupIds.contains(group.id))
+            }
+        }
+    }
+
+    @ViewBuilder private var groupSection: some View {
+        if let review {
+            Section("W grupie") {
+                if !review.targets.isEmpty {
+                    Menu("Przenieś do grupy…") {
+                        ForEach(review.targets) { target in
+                            Button(target.path) { Task { await attempt { try await review.move(target.id) } } }
+                        }
+                    }
+                }
+                Button("Usuń z grupy", role: .destructive) { removing = true }
+                    .confirmationDialog("Usunąć ofertę z tej grupy?", isPresented: $removing, titleVisibility: .visible) {
+                        Button("Usuń z grupy", role: .destructive) { Task { await attempt { try await review.remove() } } }
+                    }
             }
         }
     }
@@ -149,6 +239,7 @@ struct OfferView: View {
             // słownik z wartością opcjonalną koduje brak statusu jako null, a serwer go wymaga
             try await API.current.perform("PUT", "/api/offers/\(offer.id)/status", ["status": status?.rawValue])
             offer.status = status?.rawValue
+            review?.changed(offer)
         }
     }
 
@@ -158,6 +249,7 @@ struct OfferView: View {
             try await API.current.perform("PUT", "/api/offers/\(offer.id)/note", ["note": text])
             offer.note = text.isEmpty ? nil : text
             note = text
+            review?.changed(offer)
         }
     }
 

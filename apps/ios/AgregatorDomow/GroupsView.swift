@@ -7,6 +7,7 @@ struct GroupsView: View {
     @State private var naming = false
     @State private var newName = ""
     @State private var query = ""
+    @State private var reviewing: OfferGroup?
     /// Oferty ze wszystkich grup, pobierane dopiero przy szukaniu.
     @State private var saved: [GroupedOffer] = []
 
@@ -30,6 +31,9 @@ struct GroupsView: View {
         }
         .refreshable { await load() }
         .task(id: refresh) { await load() }
+        .fullScreenCover(item: $reviewing, onDismiss: { Task { await load() } }) { group in
+            ReviewView(groupId: group.id)
+        }
     }
 
     private var results: some View {
@@ -60,19 +64,29 @@ struct GroupsView: View {
                 .padding(.horizontal, 32)
             LazyVStack(spacing: 0) {
                 ForEach(groups.filter { $0.parentId == nil }) { group in
-                    NavigationLink {
-                        GroupView(groupId: group.id, name: group.name, refresh: refresh)
-                    } label: {
-                        HStack {
-                            GroupRow(group: group)
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
+                    HStack(spacing: 0) {
+                        NavigationLink {
+                            GroupView(groupId: group.id, name: group.name, refresh: refresh)
+                        } label: {
+                            HStack {
+                                GroupRow(group: group)
+                                Spacer()
+                            }
+                            .contentShape(Rectangle())
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .modifier(GroupDragDrop(group: group) { await move($0, into: $1) })
+                        if group.count > 0 {
+                            Button { reviewing = group } label: {
+                                Image(systemName: "play.circle.fill").font(.title).foregroundStyle(.tint)
+                                    .frame(width: 48, height: 48)
+                            }
+                            .accessibilityLabel("Przeglądaj po kolei: \(group.name)")
+                        }
+                        Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
                     }
                     .buttonStyle(.plain)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .modifier(GroupDragDrop(group: group) { await move($0, into: $1) })
                     Divider().padding(.leading, 16)
                 }
             }
@@ -131,6 +145,7 @@ struct GroupView: View {
     @State private var error: String?
     @State private var adding = false
     @State private var opened: Int?
+    @State private var reviewing = false
     /// Oferty bez położenia, o których sprawdzenie już poprosiliśmy.
     @State private var requested: Set<Int> = []
     @State private var query = ""
@@ -169,6 +184,10 @@ struct GroupView: View {
                 ErrorText(message: error)
                 if searching && shown.isEmpty && deeper.isEmpty {
                     Text("Nic nie pasuje.").foregroundStyle(.secondary)
+                }
+                if !searching && !items.isEmpty {
+                    Button("Przeglądaj po kolei", systemImage: "play.circle.fill") { reviewing = true }
+                        .font(.headline)
                 }
                 if shown.contains(where: { $0.geo != nil }) {
                     Section {
@@ -261,6 +280,9 @@ struct GroupView: View {
             Button("Anuluj", role: .cancel) { newName = "" }
         }
         .task(id: "\(searching)-\(refresh)") { if searching { await loadSaved() } }
+        .fullScreenCover(isPresented: $reviewing, onDismiss: { Task { await load() } }) {
+            ReviewView(groupId: groupId)
+        }
         .sheet(isPresented: $adding, onDismiss: { Task { await load() } }) {
             NavigationStack { AddLinkView(groupId: groupId) }
         }
@@ -355,7 +377,7 @@ struct GroupView: View {
 
     private func decide(_ offerId: Int, _ url: String, _ accept: Bool) async {
         do {
-            let _: Merged = try await API.current.send("POST", "/api/offers/\(offerId)/relisted", Decision(url: url, accept: accept))
+            let _: Merged = try await API.current.send("POST", "/api/offers/\(offerId)/relisted", RelistedDecision(url: url, accept: accept))
             await load()
         } catch {
             self.error = explain(error)
@@ -448,21 +470,24 @@ private struct GroupMove: Encodable {
     }
 }
 
-private struct Decision: Encodable {
+struct RelistedDecision: Encodable {
     let url: String
     let accept: Bool
 }
 
 /// Propozycja nowego ogłoszenia w miejsce usuniętego, do potwierdzenia.
-private struct RelistedRow: View {
+struct RelistedRow: View {
     let offer: Offer
     let found: Relisted
-    let open: () -> Void
+    /// Brak, gdy ta oferta jest już na ekranie.
+    var open: (() -> Void)? = nil
     let decide: (Bool) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button(action: open) { Text("Zamiast: \(offer.title)").font(.caption).multilineTextAlignment(.leading) }
+            if let open {
+                Button(action: open) { Text("Zamiast: \(offer.title)").font(.caption).multilineTextAlignment(.leading) }
+            }
             if let url = URL(string: found.url) {
                 Link(destination: url) { summary }.foregroundStyle(.primary)
             }
