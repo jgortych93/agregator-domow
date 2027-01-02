@@ -100,13 +100,13 @@ export function Review({ id }: { id: number }) {
         <ErrorBox error={error} />
       </OfferPage>
       <div className="review-bar">
+        {editing && <p className="hint">Zapisz albo anuluj notatkę, żeby przejść dalej.</p>}
         <button type="button" className="quiet" disabled={at === 0 || editing} onClick={() => go(at - 1)}>← Poprzednia</button>
         <span>
           {at + 1} z {items.length}
           <progress value={at + 1} max={items.length} aria-hidden="true" />
         </span>
         <button type="button" disabled={editing} onClick={() => go(at + 1)}>{at === items.length - 1 ? "Zakończ" : "Następna →"}</button>
-        {editing && <p className="hint">Zapisz albo anuluj notatkę, żeby przejść dalej.</p>}
       </div>
     </>
   );

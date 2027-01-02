@@ -55,11 +55,12 @@ struct ReviewView: View {
         VStack(spacing: 6) {
             if unsaved { Text("Zapisz albo anuluj notatkę, żeby przejść dalej.").font(.caption).foregroundStyle(.secondary) }
             HStack(spacing: 16) {
-                Button("Poprzednia") { index -= 1 }
+                Button { index -= 1 } label: { Text("Poprzednia").frame(width: 96) }
                     .buttonStyle(.bordered)
                     .disabled(index == 0 || unsaved)
                 ProgressView(value: Double(index + 1), total: Double(items.count))
-                Button(index == items.count - 1 ? "Zakończ" : "Następna") { index += 1 }
+                // stała szerokość: na ostatniej ofercie inny napis nie przesuwa paska
+                Button { index += 1 } label: { Text(index == items.count - 1 ? "Zakończ" : "Następna").frame(width: 96) }
                     .buttonStyle(.borderedProminent)
                     .disabled(unsaved)
             }
