@@ -16,6 +16,7 @@ struct RootView: View {
     // zmiana wymusza ponowne pobranie danych, np. tych zmienionych przez drugą osobę
     @State private var refresh = 0
     @State private var updates = UpdatesModel()
+    @State private var opened = Opened.shared
     @AppStorage(AppTheme.key) private var theme = AppTheme.system
 
     var body: some View {
@@ -26,6 +27,19 @@ struct RootView: View {
                 .tabItem { Label("Grupy", systemImage: "square.stack") }
             NavigationStack { SettingsView().bellToolbar() }
                 .tabItem { Label("Ustawienia", systemImage: "gearshape") }
+        }
+        .sheet(item: $opened.request) { request in
+            NavigationStack {
+                if let offerId = request.offerId {
+                    OfferLoader(id: offerId)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) { Button("Gotowe") { opened.request = nil } }
+                        }
+                } else {
+                    ChangesView()
+                }
+            }
+            .environment(updates)
         }
         .environment(updates)
         .onChange(of: theme, initial: true) { theme.apply() }

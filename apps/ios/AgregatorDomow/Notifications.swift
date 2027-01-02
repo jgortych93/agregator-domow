@@ -1,6 +1,19 @@
 import Foundation
 import UserNotifications
 
+/// Dotknięte powiadomienie: oferta do pokazania albo, gdy dotyczyło kilku, lista zmian.
+struct OpenRequest: Identifiable {
+    let id = UUID()
+    let offerId: Int?
+}
+
+/// Przekazuje dotknięte powiadomienie na ekran, także gdy dopiero uruchomiło aplikację.
+@Observable @MainActor
+final class Opened {
+    static let shared = Opened()
+    var request: OpenRequest?
+}
+
 /// Powiadomienia lokalne o zmianach w zapisanych ofertach. Wysyła je sama aplikacja, więc tylko gdy działa.
 final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     static let shared = Notifications()
@@ -21,12 +34,18 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         content.title = fresh.count == 1 ? "Zmiana w zapisanej ofercie" : "Zmiany w zapisanych ofertach: \(fresh.count)"
         content.body = fresh.prefix(3).map { "\($0.title): \($0.text)" }.joined(separator: "\n")
         content.sound = .default
+        if Set(fresh.map(\.offerId)).count == 1 { content.userInfo = ["offerId": fresh[0].offerId] }
         do {
             try await center.add(UNNotificationRequest(identifier: "change-\(newest)", content: content, trigger: nil))
             UserDefaults.standard.set(newest, forKey: key)
         } catch {
             // zmiany i tak widać na liście w aplikacji
         }
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let offerId = response.notification.request.content.userInfo["offerId"] as? Int
+        await MainActor.run { Opened.shared.request = OpenRequest(offerId: offerId) }
     }
 
     /// Bez tego iOS nie pokazuje powiadomień, gdy aplikacja jest na wierzchu.

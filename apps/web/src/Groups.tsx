@@ -228,7 +228,11 @@ export function GroupPage({ id }: { id: number }) {
           <p>Być może wystawiony ponownie:</p>
           {item.relisted.map((r) => (
             <div key={r.url}>
-              {r.imageUrl && <img src={r.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />}
+              {r.imageUrl && (
+                <a href={r.url} target="_blank" rel="noreferrer" aria-label={r.title}>
+                  <img src={r.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                </a>
+              )}
               <p>
                 <a href={r.url} target="_blank" rel="noreferrer">{r.title} ↗</a>
                 <br />

@@ -93,9 +93,13 @@ struct ChangesView: View {
                 }
             }
             ForEach(updates.changes) { change in
-                VStack(alignment: .leading) {
-                    Text(change.title).font(.subheadline.weight(.semibold))
-                    Text(change.text).font(.caption)
+                NavigationLink {
+                    OfferLoader(id: change.offerId)
+                } label: {
+                    VStack(alignment: .leading) {
+                        Text(change.title).font(.subheadline.weight(.semibold))
+                        Text(change.text).font(.caption)
+                    }
                 }
             }
             if updates.changes.isEmpty && !updates.checking {

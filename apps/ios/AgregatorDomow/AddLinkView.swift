@@ -62,15 +62,15 @@ struct AddLinkView: View {
 
     private func row(_ candidate: Candidate) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top) {
-                Thumbnail(path: candidate.imageUrl)
-                VStack(alignment: .leading) {
-                    Text(candidate.title).font(.subheadline)
-                    Text(money(candidate.price)).font(.caption)
-                    ForEach(candidate.links, id: \.url) { link in
-                        if let url = URL(string: link.url) {
-                            Link(portalName(link.source), destination: url).font(.caption)
-                        }
+            if let first = candidate.links.first, let url = URL(string: first.url) {
+                Link(destination: url) { summary(candidate) }.foregroundStyle(.primary)
+            } else {
+                summary(candidate)
+            }
+            HStack {
+                ForEach(candidate.links, id: \.url) { link in
+                    if let url = URL(string: link.url) {
+                        Link(portalName(link.source), destination: url).font(.caption)
                     }
                 }
             }
@@ -83,6 +83,16 @@ struct AddLinkView: View {
         }
         // bez tego dotknięcie wiersza uruchamia wszystkie przyciski naraz
         .buttonStyle(.borderless)
+    }
+
+    private func summary(_ candidate: Candidate) -> some View {
+        HStack(alignment: .top) {
+            Thumbnail(path: candidate.imageUrl)
+            VStack(alignment: .leading) {
+                Text(candidate.title).font(.subheadline)
+                Text(money(candidate.price)).font(.caption)
+            }
+        }
     }
 
     private func add() async {

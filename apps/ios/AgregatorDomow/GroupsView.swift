@@ -156,7 +156,7 @@ struct GroupView: View {
                 Section("Być może wystawione ponownie") {
                     ForEach(shown) { offer in
                         ForEach(offer.relisted, id: \.url) { found in
-                            RelistedRow(offer: offer, found: found) { accept in
+                            RelistedRow(offer: offer, found: found, open: { opened = offer.id }) { accept in
                                 Task { await decide(offer.id, found.url, accept) }
                             }
                         }
@@ -167,7 +167,9 @@ struct GroupView: View {
                 Section("Obserwacja zakończona") {
                     ForEach(shown.filter(watchEnded)) { offer in
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(offer.title).font(.subheadline)
+                            // przycisk zamiast NavigationLink, żeby nie przejmował dotknięć całego wiersza
+                            Button { opened = offer.id } label: { Text(offer.title).font(.subheadline) }
+                                .buttonStyle(.borderless)
                             Button("Obserwuj kolejne 30 dni") { Task { await watch(offer.id) } }
                                 .buttonStyle(.bordered)
                         }
@@ -374,19 +376,14 @@ private struct Decision: Encodable {
 private struct RelistedRow: View {
     let offer: Offer
     let found: Relisted
+    let open: () -> Void
     let decide: (Bool) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Zamiast: \(offer.title)").font(.caption).foregroundStyle(.secondary)
-            HStack(alignment: .top, spacing: 10) {
-                Thumbnail(path: found.imageUrl)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(found.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-                    Text("\(portalName(found.source)) · \(money(found.price))").font(.caption)
-                    if let area = found.areaM2 { Text("dom \(area.formatted()) m²").font(.caption).foregroundStyle(.secondary) }
-                    if found.sameText { Text("taki sam opis").font(.caption.bold()).foregroundStyle(.orange) }
-                }
+            Button(action: open) { Text("Zamiast: \(offer.title)").font(.caption) }
+            if let url = URL(string: found.url) {
+                Link(destination: url) { summary }.foregroundStyle(.primary)
             }
             if let url = URL(string: found.url) { Link("Zobacz ogłoszenie", destination: url).font(.callout) }
             HStack {
@@ -396,5 +393,17 @@ private struct RelistedRow: View {
         }
         // kilka przycisków w jednym wierszu: każdy ma reagować osobno
         .buttonStyle(.borderless)
+    }
+
+    private var summary: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Thumbnail(path: found.imageUrl)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(found.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                Text("\(portalName(found.source)) · \(money(found.price))").font(.caption)
+                if let area = found.areaM2 { Text("dom \(area.formatted()) m²").font(.caption).foregroundStyle(.secondary) }
+                if found.sameText { Text("taki sam opis").font(.caption.bold()).foregroundStyle(.orange) }
+            }
+        }
     }
 }

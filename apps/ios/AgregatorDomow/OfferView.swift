@@ -1,5 +1,31 @@
 import SwiftUI
 
+/// Ekran oferty, gdy znamy tylko jej numer, np. z powiadomienia.
+struct OfferLoader: View {
+    let id: Int
+    @State private var offer: Offer?
+    @State private var error: String?
+
+    var body: some View {
+        Group {
+            if let offer {
+                OfferView(offer: offer)
+            } else if let error {
+                List { ErrorText(message: error) }
+            } else {
+                ProgressView()
+            }
+        }
+        .task {
+            do {
+                offer = try await API.current.get("/api/offers/\(id)")
+            } catch {
+                self.error = explain(error)
+            }
+        }
+    }
+}
+
 struct OfferView: View {
     @State var offer: Offer
     @State private var note = ""

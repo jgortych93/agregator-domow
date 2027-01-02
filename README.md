@@ -141,6 +141,7 @@ Po otwarciu aplikacji serwer sprawdza strony ogłoszeń zapisanych w grupach: ce
 lokalizację, opis, zdjęcie główne i to, czy ogłoszenie nadal istnieje. Karta pokazuje aktualne dane i to, co się
 zmieniło. Dzwoneczek (w przeglądarce w górnym menu, na iOS u góry ekranu) liczy nieprzeczytane zmiany i pokazuje ich
 listę, dopóki nie oznaczysz ich jako przeczytane.
+Pozycja na liście otwiera ofertę; powiadomienie o jednej ofercie otwiera ją od razu, o kilku pokazuje listę.
 
 - Pierwsze sprawdzenie porównuje cenę z kartą. Pozostałe pola porównujemy od drugiego sprawdzenia.
 - To samo ogłoszenie pytamy najwyżej raz na godzinę, po jednym zapytaniu do portalu naraz.

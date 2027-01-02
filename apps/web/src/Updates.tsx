@@ -54,7 +54,12 @@ export function NotificationBell() {
     localStorage.setItem(NOTIFIED, String(fresh[0]!.id));
     const body = fresh.slice(0, 3).map((c) => `${c.title}: ${c.text}`).join("\n");
     const note = new Notification(fresh.length === 1 ? "Zmiana w zapisanej ofercie" : `Zmiany w zapisanych ofertach: ${fresh.length}`, { body });
-    note.onclick = () => { window.focus(); location.hash = `#/grupy/${fresh[0]!.groupId}`; };
+    // o jednej ofercie otwieramy ją od razu, o kilku pokazujemy listę do wyboru
+    note.onclick = () => {
+      window.focus();
+      if (fresh.every((c) => c.offerId === fresh[0]!.offerId)) location.hash = `#/oferty/${fresh[0]!.offerId}`;
+      else setOpen(true);
+    };
   }, [data, permission]);
 
   const count = changes.length;
@@ -76,7 +81,10 @@ export function NotificationBell() {
           {count > 0 && (
             <>
               <ul className="preview">
-                {changes.map((c) => <li key={c.id}><a href={`#/grupy/${c.groupId}`}>{c.title}</a>: {c.text}</li>)}
+                {changes.map((c) => (
+                  // link do strony, na której już jesteśmy, nie zmienia adresu, więc listę zamykamy sami
+                  <li key={c.id}><a href={`#/oferty/${c.offerId}`} onClick={() => setOpen(false)}>{c.title}</a>: {c.text}</li>
+                ))}
               </ul>
               <button type="button" onClick={async () => { await api("POST", "/api/updates/seen", { upTo: changes[0]!.id }); await reload(); }}>
                 Oznacz jako przeczytane

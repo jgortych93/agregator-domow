@@ -72,7 +72,7 @@ export function AddFromLink({ groupId, sources, onChange }: {
             <div className="suggestion" key={c.offerId}>
               <a className="thumb-small" href={c.links[0]?.url} target="_blank" rel="noreferrer"><Photo src={c.imageUrl} alt={c.title} /></a>
               <div className="grow">
-                <b>{c.title}</b>
+                <b><a href={c.links[0]?.url} target="_blank" rel="noreferrer">{c.title}</a></b>
                 <p className="links">
                   {c.links.map((l) => <a key={l.url} href={l.url} target="_blank" rel="noreferrer">{label(l.source)} ↗</a>)}
                 </p>
