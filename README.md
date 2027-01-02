@@ -64,6 +64,13 @@ przeniesieniu katalogu projektu aplikację trzeba zbudować od nowa.
 Strona i aplikacja iOS domyślnie mają motyw taki jak system. W „Ustawieniach” można na stałe wybrać jasny albo
 ciemny; wybór zapamiętuje każda przeglądarka i każde urządzenie osobno.
 
+### Przeglądanie po kolei
+
+Zamiast listy można dostać oferty z grupy jedna po drugiej: „Przeglądaj po kolei” w otwartej grupie albo od razu na
+liście grup (na iOS niebieski przycisk ▶). Każda oferta zajmuje cały ekran, z opisem, mapą i zmianami od ostatniego
+sprawdzenia; tu też ustawia się status i notatkę, usuwa ofertę z grupy albo przenosi ją do innej. Na końcu jest
+krótkie podsumowanie. W przeglądarce działają strzałki ← i →. Oferty z podgrup przegląda się osobno, w nich.
+
 ### Mapa w grupie
 
 Mapę przybliża się kółkiem myszy albo gładzikiem, gdy kursor jest nad nią. Po najechaniu na kafelek albo wiersz oferty jej kropka na mapie się powiększa i dostaje żółtą obwódkę.
@@ -234,7 +241,7 @@ Potrzebny jest Xcode. Otwórz `apps/ios/AgregatorDomow.xcodeproj`, wybierz symul
 W symulatorze domyślny adres serwera `http://127.0.0.1:8787` działa od razu.
 
 W aplikacji są: wyszukiwania i ich wyniki, nowe wyszukiwanie z zapisanych miejsc, statusy, notatki, opisy ogłoszeń,
-grupy z kolejnością i dodawaniem z linku. Dodawanie miejsc, ustawienia portali oraz usuwanie grup i wyszukiwań
+grupy z kolejnością, przeglądaniem po kolei i dodawaniem z linku. Dodawanie miejsc, ustawienia portali oraz usuwanie grup i wyszukiwań
 zostają w przeglądarce.
 
 <p>
