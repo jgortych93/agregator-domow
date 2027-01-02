@@ -46,6 +46,9 @@ export async function api<T = unknown>(method: string, url: string, body?: unkno
   return data as T;
 }
 
+/** Zdarzenie po połączeniu ofert: wszystko, co je pokazuje, ma się pobrać od nowa. */
+export const MERGED = "offers-merged";
+
 /** Pobiera dane z API; `pollMs` > 0 odświeża je co chwilę. */
 export function useLoad<T>(url: string, pollMs = 0) {
   const [state, setState] = useState<{ url: string; data?: T; error?: string }>({ url });
@@ -58,6 +61,10 @@ export function useLoad<T>(url: string, pollMs = 0) {
     }
   }, [url]);
   useEffect(() => void reload(), [reload]);
+  useEffect(() => {
+    addEventListener(MERGED, reload);
+    return () => removeEventListener(MERGED, reload);
+  }, [reload]);
   useEffect(() => {
     if (!pollMs) return;
     const timer = setInterval(reload, pollMs);

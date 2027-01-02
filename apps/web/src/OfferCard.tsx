@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, m2, zl } from "./api.ts";
 import type { Group, Offer, SourceInfo } from "./api.ts";
+import { MergeButton } from "./merge.tsx";
 import { Note } from "./Note.tsx";
 import { StatusPicker } from "./Status.tsx";
 import { ErrorBox, Photo } from "./ui.tsx";
@@ -45,9 +46,14 @@ export function OfferCard({ offer, groups, sources, onChange }: {
         </p>
         <Note offerId={offer.id} note={offer.note} onChange={onChange} />
         <StatusPicker offerId={offer.id} status={offer.status} onChange={onChange} />
-        <button type="button" className={offer.groupIds.length ? "" : "quiet"} aria-expanded={open} onClick={() => setOpen(!open)}>
-          {offer.groupIds.length ? `W grupach: ${offer.groupIds.length}` : "Dodaj do grupy"}
-        </button>
+        <div className="row">
+          <button type="button" className={offer.groupIds.length ? "" : "quiet"} aria-expanded={open} onClick={() => setOpen(!open)}>
+            {offer.groupIds.length ? `W grupach: ${offer.groupIds.length}` : "Dodaj do grupy"}
+          </button>
+          <MergeButton offer={{
+            offerId: offer.id, title: offer.title, image: offer.imageUrl, price: offer.price, location: offer.location, links: offer.listings,
+          }} />
+        </div>
         {open && (
           <div className="picker">
             {groups.map((g) => (

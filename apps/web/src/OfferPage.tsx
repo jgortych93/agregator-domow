@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { api, m2, useLoad, zl } from "./api.ts";
 import type { Located, Offer, SourceInfo } from "./api.ts";
 import { MapView } from "./MapView.tsx";
+import { MergeButton } from "./merge.tsx";
 import { Note } from "./Note.tsx";
 import { StatusPicker } from "./Status.tsx";
 import { ErrorBox, Photo } from "./ui.tsx";
@@ -64,6 +65,11 @@ export function OfferPage({ id, top, children, onChange, onEditing }: {
           <p className="links">{o.listings.map((l) => <a key={l.url} href={l.url} target="_blank" rel="noreferrer">{label(l.source)} ↗</a>)}</p>
           <Note offerId={o.id} note={o.note} onChange={changed} onEditing={onEditing} />
           <StatusPicker offerId={o.id} status={o.status} onChange={changed} />
+          <div className="row">
+            <MergeButton offer={{
+              offerId: o.id, title: o.title, image: o.imageUrl, price: o.price, location: o.location, links: o.listings,
+            }} />
+          </div>
           {children}
         </div>
         <div>

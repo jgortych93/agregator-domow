@@ -6,6 +6,7 @@ import type { Group, GroupedOffer, GroupItem, SourceInfo } from "./api.ts";
 import { AddFromLink } from "./AddFromLink.tsx";
 import { Alerts, when } from "./Alerts.tsx";
 import { MapView } from "./MapView.tsx";
+import { MergeButton } from "./merge.tsx";
 import { Note } from "./Note.tsx";
 import { StatusPicker } from "./Status.tsx";
 import { ConfirmButton, ErrorBox, Photo } from "./ui.tsx";
@@ -92,6 +93,7 @@ function Found({ query, within, skip }: { query: string; within?: Set<number>; s
               {where(o) && <p className="hint">{where(o)}</p>}
               {o.note && <p><i>{o.note}</i></p>}
               <p className="links">{o.groups.map((g) => <a key={g.id} href={`#/grupy/${g.id}`}>{g.name}</a>)}</p>
+              <div className="row"><MergeButton offer={o} /></div>
             </div>
           </article>
         ))}
@@ -275,6 +277,7 @@ export function GroupPage({ id }: { id: number }) {
             {others.map((o) => <option key={o.id} value={o.id}>{o.path}</option>)}
           </select>
         )}
+        <MergeButton offer={item} />
         <ConfirmButton onConfirm={async () => { await api("DELETE", `/api/groups/${id}/items/${item.offerId}`); await group.reload(); }}>Usuń</ConfirmButton>
       </div>
     </>

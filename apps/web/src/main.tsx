@@ -1,6 +1,9 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { useLoad } from "./api.ts";
+import type { SourceInfo } from "./api.ts";
 import { GroupList, GroupPage } from "./Groups.tsx";
+import { MergeBar } from "./merge.tsx";
 import { OfferPage } from "./OfferPage.tsx";
 import { Review } from "./Review.tsx";
 import { NewSearch, Results, SearchList } from "./Searches.tsx";
@@ -20,6 +23,7 @@ function App() {
   }, []);
   const [, page = "szukaj", id, mode] = hash.split("/");
   const n = Number(id);
+  const sources = useLoad<SourceInfo[]>("/api/sources");
 
   return (
     <>
@@ -27,6 +31,7 @@ function App() {
         <span className="brand">🏠 Agregator domów</span>
         {TABS.map(([path, label]) => <a key={path} href={`#/${path}`} aria-current={page === path ? "page" : undefined}>{label}</a>)}
         <NotificationBell />
+        <MergeBar label={(sid) => sources.data?.find((s) => s.id === sid)?.label ?? sid} />
       </nav>
       <main>
         {page === "wyszukiwania" ? (n ? <Results key={n} id={n} /> : <SearchList />)
