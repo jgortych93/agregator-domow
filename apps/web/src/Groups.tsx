@@ -4,6 +4,7 @@ import type { DragEvent } from "react";
 import { api, m2, useLoad, zl } from "./api.ts";
 import type { Group, GroupedOffer, GroupItem, SourceInfo } from "./api.ts";
 import { AddFromLink } from "./AddFromLink.tsx";
+import { Alerts, when } from "./Alerts.tsx";
 import { MapView } from "./MapView.tsx";
 import { Note } from "./Note.tsx";
 import { StatusPicker } from "./Status.tsx";
@@ -126,10 +127,13 @@ export function GroupList() {
         <div className="grid">
           {top.length > 1 && <p className="hint wide">Przeciągnij grupę na inną, żeby włożyć ją do środka.</p>}
           {top.map((g) => (
-            <a key={g.id} className="card" href={`#/grupy/${g.id}`} {...drag.source(g)} {...drag.target(g.id)}>
-              <Photo src={g.cover} alt="" />
-              <div className="body"><h3>{g.name}</h3><p className="hint">{size(g)}</p></div>
-            </a>
+            <div key={g.id} className="card" {...drag.source(g)} {...drag.target(g.id)}>
+              <a href={`#/grupy/${g.id}`} draggable={false}>
+                <Photo src={g.cover} alt="" />
+                <div className="body"><h3>{g.name}</h3><p className="hint">{size(g)}</p></div>
+              </a>
+              {g.count > 0 && <a className="button" href={`#/grupy/${g.id}/po-kolei`} draggable={false}>▶ Przeglądaj po kolei</a>}
+            </div>
           ))}
         </div>
       )}
@@ -138,13 +142,6 @@ export function GroupList() {
 }
 
 type View = "tiles" | "list";
-
-const when = (at: number) => new Date(at).toLocaleString("pl-PL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
-
-const daysLeft = (until: number) => {
-  const days = Math.ceil((until - Date.now()) / (24 * 3600_000));
-  return days === 1 ? "obserwuję jeszcze 1 dzień" : `obserwuję jeszcze ${days} dni`;
-};
 
 export function GroupPage({ id }: { id: number }) {
   const group = useLoad<{ id: number; name: string; items: GroupItem[] }>(`/api/groups/${id}/items`, 5000);
@@ -248,8 +245,6 @@ export function GroupPage({ id }: { id: number }) {
     }
     await group.reload();
   }
-  const decide = (item: GroupItem, url: string, accept: boolean) =>
-    act(() => api("POST", `/api/offers/${item.offerId}/relisted`, { url, accept }));
 
   const pointAt = (offerId: number) => ({
     onMouseEnter: () => setActive(offerId),
@@ -265,42 +260,7 @@ export function GroupPage({ id }: { id: number }) {
         {zl(item.price)}{" "}
         <small className="hint">{item.checkedAt ? `sprawdzono ${when(item.checkedAt)}` : "jeszcze nie sprawdzono"}</small>
       </p>
-      {item.gone.length > 0 && (
-        <p className="error">
-          {item.links.every((l) => item.gone.includes(l.source)) ? "Ogłoszenie usunięte" : `Usunięte z: ${item.gone.map(label).join(", ")}`}
-          {item.watchUntil && ` · ${item.watchUntil > Date.now() ? daysLeft(item.watchUntil) : "obserwacja zakończona"}`}
-        </p>
-      )}
-      {item.watchUntil && item.watchUntil <= Date.now() && (
-        <button type="button" className="quiet" onClick={() => void act(() => api("POST", `/api/offers/${item.offerId}/watch`))}>
-          Obserwuj kolejne 30 dni
-        </button>
-      )}
-      {item.relisted.length > 0 && (
-        <section className="relisted" aria-label="Być może wystawiony ponownie">
-          <p>Być może wystawiony ponownie:</p>
-          {item.relisted.map((r) => (
-            <div key={r.url}>
-              {r.imageUrl && (
-                <a href={r.url} target="_blank" rel="noreferrer" aria-label={r.title}>
-                  <img src={r.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />
-                </a>
-              )}
-              <p>
-                <a href={r.url} target="_blank" rel="noreferrer">{r.title} ↗</a>
-                <br />
-                {[label(r.source), zl(r.price), r.areaM2 != null && m2(r.areaM2)].filter(Boolean).join(" · ")}
-                {r.sameText && <b> · taki sam opis</b>}
-              </p>
-              <div className="row">
-                <button type="button" onClick={() => void decide(item, r.url, true)}>To ten dom</button>
-                <button type="button" className="quiet" onClick={() => void decide(item, r.url, false)}>To nie to</button>
-              </div>
-            </div>
-          ))}
-        </section>
-      )}
-      {item.changes.map((c, i) => <p key={i} className="change">{c}</p>)}
+      <Alerts item={item} label={label} act={act} />
       <p className="links">{item.links.map((l) => <a key={l.url} href={l.url} target="_blank" rel="noreferrer">{label(l.source)} ↗</a>)}</p>
       <Note offerId={item.offerId} note={item.note} onChange={group.reload}
         onEditing={(on) => setEditing((n) => n + (on ? 1 : -1))} />
@@ -330,6 +290,7 @@ export function GroupPage({ id }: { id: number }) {
         {renaming === undefined ? (
           <>
             <h1>{g.name}</h1>
+            {items.length > 0 && <a className="button" href={`#/grupy/${id}/po-kolei`}>▶ Przeglądaj po kolei</a>}
             <button className="quiet" onClick={() => setRenaming(g.name)}>Zmień nazwę</button>
           </>
         ) : (

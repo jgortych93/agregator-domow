@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { GroupList, GroupPage } from "./Groups.tsx";
 import { OfferPage } from "./OfferPage.tsx";
+import { Review } from "./Review.tsx";
 import { NewSearch, Results, SearchList } from "./Searches.tsx";
 import { Settings } from "./Settings.tsx";
 import "./style.css";
@@ -17,7 +18,7 @@ function App() {
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
   }, []);
-  const [, page = "szukaj", id] = hash.split("/");
+  const [, page = "szukaj", id, mode] = hash.split("/");
   const n = Number(id);
 
   return (
@@ -29,7 +30,7 @@ function App() {
       </nav>
       <main>
         {page === "wyszukiwania" ? (n ? <Results key={n} id={n} /> : <SearchList />)
-          : page === "grupy" ? (n ? <GroupPage key={n} id={n} /> : <GroupList />)
+          : page === "grupy" ? (!n ? <GroupList /> : mode === "po-kolei" ? <Review key={n} id={n} /> : <GroupPage key={n} id={n} />)
           : page === "oferty" && n ? <OfferPage key={n} id={n} />
           : page === "ustawienia" ? <Settings />
           : <NewSearch />}

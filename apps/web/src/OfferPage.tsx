@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { api, m2, useLoad, zl } from "./api.ts";
 import type { Located, Offer, SourceInfo } from "./api.ts";
 import { MapView } from "./MapView.tsx";
@@ -8,7 +9,15 @@ import { ErrorBox, Photo } from "./ui.tsx";
 
 interface Details { description: string | null; notes: string[] }
 
-export function OfferPage({ id }: { id: number }) {
+export function OfferPage({ id, top, children, onChange, onEditing }: {
+  id: number;
+  /** Zamiast przycisku „Wróć”. */
+  top?: ReactNode;
+  /** Dodatki pod statusem, np. działania na ofercie w grupie. */
+  children?: ReactNode;
+  onChange?: () => Promise<void>;
+  onEditing?: (editing: boolean) => void;
+}) {
   const offer = useLoad<Offer>(`/api/offers/${id}`);
   const sources = useLoad<SourceInfo[]>("/api/sources");
   const [located, setLocated] = useState<Located>();
@@ -27,6 +36,11 @@ export function OfferPage({ id }: { id: number }) {
     })();
   }, [id]);
 
+  const changed = async () => {
+    await offer.reload();
+    await onChange?.();
+  };
+
   const o = offer.data;
   if (!o) return <ErrorBox error={offer.error} />;
   const label = (sid: string) => sources.data?.find((s) => s.id === sid)?.label ?? sid;
@@ -37,7 +51,7 @@ export function OfferPage({ id }: { id: number }) {
 
   return (
     <>
-      <p><button type="button" className="quiet" onClick={() => history.back()}>← Wróć</button></p>
+      {top ?? <p><button type="button" className="quiet" onClick={() => history.back()}>← Wróć</button></p>}
       <h1>{o.title}</h1>
       <div className="offer">
         <div className="panel" data-status={o.status ?? undefined}>
@@ -48,8 +62,9 @@ export function OfferPage({ id }: { id: number }) {
               o.rooms != null && `pokoje: ${o.rooms}`].filter(Boolean).join(" · ")}
           </p>
           <p className="links">{o.listings.map((l) => <a key={l.url} href={l.url} target="_blank" rel="noreferrer">{label(l.source)} ↗</a>)}</p>
-          <Note offerId={o.id} note={o.note} onChange={offer.reload} />
-          <StatusPicker offerId={o.id} status={o.status} onChange={offer.reload} />
+          <Note offerId={o.id} note={o.note} onChange={changed} onEditing={onEditing} />
+          <StatusPicker offerId={o.id} status={o.status} onChange={changed} />
+          {children}
         </div>
         <div>
           <section className="panel">
