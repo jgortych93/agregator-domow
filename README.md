@@ -7,13 +7,13 @@ Projekt i decyzje: [PROJEKT.md](PROJEKT.md).
 
 ## Jak to wygląda
 
-Dane i obrazki na zrzutach są przykładowe.
+Zrzuty pochodzą z osobnej instancji z domami z okolic Poznania. Statusy, notatki i zmiany są na nich przykładowe, a treść ogłoszeń i zdjęcia należą do ich autorów.
 
 Wyniki wyszukiwania: oferty z trzech portali, ten sam dom na jednym kafelku, statusy i notatki.
 
 ![Wyniki wyszukiwania z kafelkami ofert](docs/screeny/wyniki.png)
 
-Grupa ofert: własna kolejność, dodawanie ogłoszenia z linku i mapa z kropkami.
+Grupa ofert: podgrupy, własna kolejność, dodawanie ogłoszenia z linku i mapa z kropkami.
 
 ![Grupa „Do obejrzenia” z mapą](docs/screeny/grupa.png)
 
@@ -240,7 +240,7 @@ zostają w przeglądarce.
 <p>
   <img src="docs/screeny/ios-start.png" width="260" alt="Ekran wyszukiwań z dzwoneczkiem i licznikiem zmian">
   <img src="docs/screeny/ios-zmiany.png" width="260" alt="Lista zmian w zapisanych ofertach">
-  <img src="docs/screeny/ios-grupa.png" width="260" alt="Grupa ofert z mapą i zmienionymi cenami">
+  <img src="docs/screeny/ios-grupa.png" width="260" alt="Grupa ofert z podgrupą, mapą i notatkami">
   <img src="docs/screeny/ios-oferta.png" width="260" alt="Oferta z położeniem na mapie">
 </p>
 
