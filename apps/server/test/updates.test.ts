@@ -10,14 +10,14 @@ import { openDb } from "../src/db.ts";
 import { imageKey } from "../src/updates.ts";
 
 /** Portal, którego strony ogłoszeń zmieniamy w trakcie testu. */
-function portal(id: string) {
+function portal(id: string, listImage: string | null = "https://img.olxcdn.com/lista.jpg") {
   const state = {
     price: 500_000, areaM2: 100, title: "Dom ze strony", description: "Opis", image: "https://img.olxcdn.com/strona.jpg",
     fail: null as Error | null, fetched: 0,
   };
   const listed: RawOffer = {
     sourceId: "1", url: `https://${id}.test/dom`, externalUrl: null, title: "Dom z listy", price: 500_000, areaM2: 100,
-    plotM2: 400, rooms: 4, market: null, isPrivate: true, location: "Kraków", imageUrl: "https://img.olxcdn.com/lista.jpg",
+    plotM2: 400, rooms: 4, market: null, isPrivate: true, location: "Kraków", imageUrl: listImage,
   };
   const source: Source = {
     id, label: id, minDelayMs: 0, pageHosts: /x/, imageHosts: /olxcdn\.com$/,
@@ -64,6 +64,15 @@ test("pierwsze sprawdzenie nie zgłasza różnic między listą a stroną ogłos
   assert.equal((await s.card()).price, 500_000);
   assert.equal((await s.card()).title, "Dom z listy");
   assert.ok((await s.card()).checkedAt);
+});
+
+test("zdjęcie, którego nie było na liście, karta dostaje ze strony ogłoszenia", async (t) => {
+  const a = portal("otodom", null);
+  const s = await start(t, [a.source]);
+  assert.equal((await s.card()).image, null);
+  assert.deepEqual(await s.refresh(), []);
+  assert.match((await s.card()).image, /^\/api\/images\/\d+\.jpg$/);
+  assert.equal((await s.results())[0].imageUrl, a.state.image);
 });
 
 test("zmiana ceny i danych trafia na kartę, do wyników i do zmian", async (t) => {

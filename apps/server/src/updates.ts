@@ -104,6 +104,15 @@ export function createUpdates(
       if (main && was.title !== now.title) store.updateCards(offerId, { title: now.title });
     }
 
+    // lista wyników bywa bez zdjęcia, a porównanie wyżej widzi tylko jego zmianę: brakujące bierzemy ze strony
+    const found = page.offer.imageUrl;
+    if (found) {
+      store.fillListingImage(url, found);
+      if (store.cardLacksImage(offerId)) {
+        store.updateCards(offerId, { imageUrl: found, imageFile: await saveImage(sources, imageDir, offerId, found, fetchFn) });
+      }
+    }
+
     if (now.description) store.saveDescription(url, now.description);
     store.savePage(url, page);
     store.updateListingPrice(url, now.price);

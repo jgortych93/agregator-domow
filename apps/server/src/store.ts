@@ -191,7 +191,7 @@ export function createStore(db: Db) {
          url = excluded.url, title = excluded.title, price = excluded.price,
          area_m2 = excluded.area_m2, plot_m2 = coalesce(excluded.plot_m2, plot_m2), rooms = coalesce(excluded.rooms, rooms),
          market = coalesce(excluded.market, market), is_private = excluded.is_private,
-         location = excluded.location, image_url = excluded.image_url, last_seen = excluded.last_seen`,
+         location = excluded.location, image_url = coalesce(excluded.image_url, image_url), last_seen = excluded.last_seen`,
       source, o.sourceId, offerId, o.url, o.title, o.price, o.areaM2, o.plotM2, o.rooms, o.market,
       o.isPrivate == null ? null : Number(o.isPrivate), o.location, o.imageUrl, now, now,
     );
@@ -618,6 +618,14 @@ export function createStore(db: Db) {
     /** Żeby wyniki wyszukiwań pokazywały to samo co karty. */
     updateListingPrice(url: string, price: number | null) {
       run("UPDATE listings SET price = ? WHERE url = ?", price, url);
+    },
+    fillListingImage(url: string, imageUrl: string) {
+      run("UPDATE listings SET image_url = ? WHERE url = ? AND coalesce(image_url, '') = ''", imageUrl, url);
+    },
+    cardLacksImage(offerId: number): boolean {
+      return get(
+        "SELECT 1 FROM group_items WHERE offer_id = ? AND image_file IS NULL AND coalesce(image_url, '') = ''", offerId,
+      ) != null;
     },
     updateCards(offerId: number, card: { price?: number | null; title?: string; imageUrl?: string; imageFile?: string | null }) {
       if (card.price !== undefined) run("UPDATE group_items SET price = ? WHERE offer_id = ?", card.price, offerId);
